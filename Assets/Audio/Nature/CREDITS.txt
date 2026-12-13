@@ -1,0 +1,29 @@
+Nature sound recordings used in the forest intro
+================================================
+
+Owl_Tawny_Hoot1.ogg
+  "Strix aluco male.oga" (hooting male tawny owl) by Vianney Bajart.
+  CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Strix_aluco_male.oga
+
+Owl_Tawny_Hoot2.mp3
+  "Strix aluco - Tawny Owl XC86915" by Alexander Kurthy (xeno-canto XC86915).
+  CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Strix_aluco_-_Tawny_Owl_XC86915.mp3
+
+Cricket_FieldCricket.ogg
+  "Gryllus campestris - sound.ogg" (field cricket) by Baudewijn Odé.
+  CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Gryllus_campestris_-_sound.ogg
+
+Wolves_Howls_Commons.ogg
+  "Wolf howls.ogg". Public domain.
+  https://commons.wikimedia.org/wiki/File:Wolf_howls.ogg
+
+Wolves_Chorus_NPS.mp3
+  Wolves howling, Yellowstone National Park. Courtesy of the National Park Service (public domain).
+  https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLWolves20160111T20ms2.mp3
+
+Files are unedited; trimming and mixing happen at runtime (ForestAmbience.cs).
+CC BY-SA licensed sounds: the attribution above must ship with the project (e.g. in its credits).
+
+Music (Assets/Audio/Music)
+- MagicMystery_mfcc_Pixabay.mp3 — "Magic Mystery" by mfcc, Pixabay (id 279835), Pixabay Content License
+  (free for use in games; attribution not required, given here as a courtesy).
