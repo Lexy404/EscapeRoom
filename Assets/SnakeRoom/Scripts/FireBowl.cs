@@ -1,0 +1,42 @@
+using UnityEngine;
+
+/// <summary>The fire bowl. Incendio lights it for a while; the basilisk's eyes are drawn to the flame.</summary>
+public class FireBowl : SpellTarget
+{
+    public GameObject flame;
+    [Tooltip("The point the basilisk looks at when the fire burns.")]
+    public Transform lookPoint;
+    public float burnSeconds = 30f;
+
+    float m_TimeLeft;
+
+    public bool IsLit => m_TimeLeft > 0f;
+
+    public override void OnSpell(string spellId)
+    {
+        if (spellId == "incendio")
+            m_TimeLeft = burnSeconds;   // casting again renews the time
+    }
+
+    void Update()
+    {
+        if (m_TimeLeft > 0f)
+        {
+            m_TimeLeft -= Time.deltaTime;
+            if (!flame.activeSelf)
+                flame.SetActive(true);
+            float size = 0.55f + 0.15f * Mathf.PerlinNoise(Time.time * 6f, 0f);   // flicker
+            flame.transform.localScale = Vector3.one * size;
+        }
+        else if (flame.activeSelf)
+        {
+            flame.SetActive(false);
+        }
+    }
+
+    public void ResetState()
+    {
+        m_TimeLeft = 0f;
+        flame.SetActive(false);
+    }
+}
