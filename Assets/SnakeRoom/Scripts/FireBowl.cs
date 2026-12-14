@@ -12,10 +12,16 @@ public class FireBowl : SpellTarget
 
     public bool IsLit => m_TimeLeft > 0f;
 
+    /// <summary>Was the fire lit at least once in this attempt? (The green flames can only be put out after that.)</summary>
+    public bool WasLit { get; private set; }
+
     public override void OnSpell(string spellId)
     {
         if (spellId == "incendio")
+        {
             m_TimeLeft = burnSeconds;   // casting again renews the time
+            WasLit = true;
+        }
     }
 
     void Update()
@@ -37,6 +43,7 @@ public class FireBowl : SpellTarget
     public void ResetState()
     {
         m_TimeLeft = 0f;
+        WasLit = false;
         flame.SetActive(false);
     }
 }

@@ -10,10 +10,19 @@ public class GreenFlames : SpellTarget
 
     public bool Extinguished { get; private set; }
 
+    public override bool Targetable => !Extinguished;
+
     public override void OnSpell(string spellId)
     {
         if (Extinguished || spellId != "aguamenti")
             return;
+        // The puzzle order: the fire must have been lit at least once in this attempt.
+        var room = SnakeRoomController.Current;
+        if (room != null && room.fireBowl != null && !room.fireBowl.WasLit)
+        {
+            Debug.Log("[SnakeRoom] Aguamenti does nothing yet: light the fire bowl first.");
+            return;
+        }
         Extinguished = true;
         visuals.SetActive(false);
         hitCollider.enabled = false;

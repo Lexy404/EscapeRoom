@@ -58,7 +58,10 @@ public static class SnakeRoomUtil
     {
         Transform aim = null;
         var wand = Wand.Instance;
-        if (wand != null && wand.Tip != null && wand.Tip.gameObject.activeInHierarchy)
+        // With a headset: aim with the wand. Without one (editor testing): aim with the view, because the wand
+        // then sits somewhere low and to the side and does not point where you look.
+        bool headset = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
+        if (headset && wand != null && wand.Tip != null && wand.Tip.gameObject.activeInHierarchy)
             aim = wand.Tip;
         else if (Camera.main != null)
             aim = Camera.main.transform;
@@ -71,11 +74,52 @@ public static class SnakeRoomUtil
             return;
 
         Debug.Log("[SnakeRoom] cast " + spellId);
-        if (FirstHit(aim.position, aim.forward, 30f, out var hit))
+        var target = FindTarget(aim.position, aim.forward);
+        if (target != null)
+            target.OnSpell(spellId);
+    }
+
+    const float MaxSpellDistance = 30f;
+    const float AimForgivenessDegrees = 15f;   // the wand may point this far off the target and still hit it
+
+    /// <summary>
+    /// What the spell hits: first an exact ray; if that misses every target, the target closest to the aim line
+    /// (within AimForgivenessDegrees) that can be seen from the wand (not behind a wall or pillar).
+    /// </summary>
+    static SpellTarget FindTarget(Vector3 origin, Vector3 direction)
+    {
+        if (FirstHit(origin, direction, MaxSpellDistance, out var hit))
         {
-            var target = hit.collider.GetComponentInParent<SpellTarget>();
-            if (target != null)
-                target.OnSpell(spellId);
+            var exact = hit.collider.GetComponentInParent<SpellTarget>();
+            if (exact != null)
+                return exact;
         }
+
+        SpellTarget best = null;
+        float bestAngle = AimForgivenessDegrees;
+        foreach (var candidate in SpellTarget.All)
+        {
+            if (!candidate.Targetable)
+                continue;
+            Vector3 center = candidate.AimCenter;
+            Vector3 toTarget = center - origin;
+            float distance = toTarget.magnitude;
+            if (distance > MaxSpellDistance || distance < 0.01f)
+                continue;
+            float angle = Vector3.Angle(direction, toTarget);
+            if (angle >= bestAngle || !CanSee(origin, toTarget / distance, distance, candidate))
+                continue;
+            best = candidate;
+            bestAngle = angle;
+        }
+        return best;
+    }
+
+    // Nothing else stands between the wand and the target.
+    static bool CanSee(Vector3 origin, Vector3 direction, float distance, SpellTarget target)
+    {
+        if (!FirstHit(origin, direction, distance + 0.5f, out var hit))
+            return true;
+        return hit.collider.GetComponentInParent<SpellTarget>() == target || hit.distance >= distance - 0.6f;
     }
 }

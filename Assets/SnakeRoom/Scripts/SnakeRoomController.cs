@@ -28,6 +28,15 @@ public class SnakeRoomController : MonoBehaviour
     public float wakeDelay = 2f;          // seconds of Lumos before the snake wakes
     public float tailEverySeconds = 25f;
 
+    [Header("Room air (only while the player is inside this room; the forest's settings come back on leaving)")]
+    public bool darkAir = true;
+    public Color fogColor = new Color(0.005f, 0.005f, 0.008f);
+    public float fogDensity = 0.05f;
+    public Color ambientColor = new Color(0.03f, 0.03f, 0.04f);
+    [Tooltip("The room's inside, relative to this object (the builder's room is 16 x 7 x 16 m).")]
+    public Vector3 roomHalfSize = new Vector3(8.2f, 4f, 8.2f);
+    public float roomCenterHeight = 3.5f;
+
     public bool IsDead { get; private set; }
 
     /// <summary>The room that is currently in the scene (spells ask it whether the puzzle is open).</summary>
@@ -43,6 +52,13 @@ public class SnakeRoomController : MonoBehaviour
     Material m_OverlayMaterial;
     Coroutine m_GateRoutine;
 
+    bool m_AirApplied, m_SavedFog;
+    Color m_SavedFogColor, m_SavedAmbient;
+    float m_SavedFogDensity;
+    FogMode m_SavedFogMode;
+    UnityEngine.Rendering.AmbientMode m_SavedAmbientMode;
+    UnityEngine.Rendering.SphericalHarmonicsL2 m_SavedProbe;
+
     void OnEnable()
     {
         Current = this;
@@ -52,6 +68,7 @@ public class SnakeRoomController : MonoBehaviour
     {
         if (Current == this)
             Current = null;
+        RestoreAir();
     }
 
     void Start()
@@ -84,6 +101,66 @@ public class SnakeRoomController : MonoBehaviour
         if (book.gameObject.activeSelf && Camera.main != null
             && Vector3.Distance(Camera.main.transform.position, book.position) < 1.6f)
             CollectBook();
+    }
+
+    // ---------------------------------------------------------------- room air (fog + ambient), local to this room
+
+    void LateUpdate()
+    {
+        var cam = Camera.main;
+        bool inside = false;
+        if (darkAir && cam != null)
+        {
+            Vector3 p = transform.InverseTransformPoint(cam.transform.position) - Vector3.up * roomCenterHeight;
+            inside = Mathf.Abs(p.x) < roomHalfSize.x && Mathf.Abs(p.y) < roomHalfSize.y && Mathf.Abs(p.z) < roomHalfSize.z;
+        }
+        if (inside)
+            ApplyAir();
+        else
+            RestoreAir();
+    }
+
+    void ApplyAir()
+    {
+        if (!m_AirApplied)
+        {
+            // remember the forest's settings, to give them back when the player leaves
+            m_SavedFog = RenderSettings.fog;
+            m_SavedFogMode = RenderSettings.fogMode;
+            m_SavedFogColor = RenderSettings.fogColor;
+            m_SavedFogDensity = RenderSettings.fogDensity;
+            m_SavedAmbientMode = RenderSettings.ambientMode;
+            m_SavedAmbient = RenderSettings.ambientLight;
+            m_SavedProbe = RenderSettings.ambientProbe;
+            m_AirApplied = true;
+        }
+        else if (RenderSettings.fogColor == fogColor && RenderSettings.fogDensity == fogDensity)
+        {
+            return;     // already ours (someone else may overwrite it, then we set it again)
+        }
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Exponential;
+        RenderSettings.fogColor = fogColor;
+        RenderSettings.fogDensity = fogDensity;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = ambientColor;
+        var probe = new UnityEngine.Rendering.SphericalHarmonicsL2();
+        probe.AddAmbientLight(ambientColor);
+        RenderSettings.ambientProbe = probe;
+    }
+
+    void RestoreAir()
+    {
+        if (!m_AirApplied)
+            return;
+        m_AirApplied = false;
+        RenderSettings.fog = m_SavedFog;
+        RenderSettings.fogMode = m_SavedFogMode;
+        RenderSettings.fogColor = m_SavedFogColor;
+        RenderSettings.fogDensity = m_SavedFogDensity;
+        RenderSettings.ambientMode = m_SavedAmbientMode;
+        RenderSettings.ambientLight = m_SavedAmbient;
+        RenderSettings.ambientProbe = m_SavedProbe;
     }
 
     // ---------------------------------------------------------------- called by the other parts
@@ -175,6 +252,10 @@ public class SnakeRoomController : MonoBehaviour
         flames.ResetState();
         shield.ResetState();
         basilisk.ResetState();
+        // Back to the very start: the wand light goes out too, so the snake sleeps until Lumos is cast again.
+        var lumos = Wand.Instance != null ? Wand.Instance.FindSpell<LumosSpell>() : null;
+        if (lumos != null)
+            lumos.SetLit(false, false);
         if (teleport)
             TeleportToStart();
     }

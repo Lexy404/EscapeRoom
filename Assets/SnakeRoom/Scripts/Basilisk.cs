@@ -168,8 +168,12 @@ public class Basilisk : MonoBehaviour
         float length = beamLength;
         if (SnakeRoomUtil.FirstHit(eye, dir, beamLength, out var hit))
             length = hit.distance;               // walls and pillars stop the beam
+        // Looking at the fire or the shield: the beams end there instead of going on past it.
+        bool distracted = shieldMode || (fireBowl != null && fireBowl.IsLit);
+        if (distracted)
+            length = Mathf.Min(length, Vector3.Distance(eye, m_AimPoint));
         if (headOut)
-            DrawBeams(dir, length, shieldMode && m_ReflectTimer > 0f);
+            DrawBeams(dir, length, shieldMode && m_ReflectTimer > 0f, distracted);
         else
             SetAllBeams(false);
 
@@ -219,6 +223,35 @@ public class Basilisk : MonoBehaviour
 
     Vector3 EyeCenter() => (eyeLeft.position + eyeRight.position) * 0.5f;
 
+    bool FireBurns() => fireBowl != null && fireBowl.IsLit && fireBowl.lookPoint != null;
+
+    /// <summary>The fire burns, and from this hole a wall or pillar hides it.</summary>
+    bool FireBlockedFrom(int slot) => FireBurns() && !CanSee(showPoints[slot].position, fireBowl.lookPoint.position);
+
+    // Nothing solid between the two points (a little tolerance at the far end, e.g. the bowl's own rim).
+    static bool CanSee(Vector3 from, Vector3 to)
+    {
+        Vector3 d = to - from;
+        float distance = d.magnitude;
+        if (distance < 0.01f || !SnakeRoomUtil.FirstHit(from, d / distance, distance, out var hit))
+            return true;
+        return hit.distance >= distance - 0.8f;
+    }
+
+    /// <summary>The next hole in turn; while the fire burns, the next one that can see the fire (if any can).</summary>
+    int NextSlot()
+    {
+        int count = hidePoints.Length;
+        if (FireBurns())
+            for (int step = 1; step <= count; step++)
+            {
+                int slot = (m_Slot + step) % count;
+                if (!FireBlockedFrom(slot))
+                    return slot;
+            }
+        return (m_Slot + 1) % count;
+    }
+
     void UpdateSlots(float dt)
     {
         if (shield != null && shield.IsPlaced)
@@ -236,11 +269,22 @@ public class Basilisk : MonoBehaviour
             {
                 float t = Mathf.Clamp01(m_PhaseTimer / moveSeconds);
                 head.position = Vector3.Lerp(hide, show, Mathf.SmoothStep(0f, 1f, t));
-                if (t >= 1f) { m_Phase = 1; m_PhaseTimer = 0f; }
+                if (FireBlockedFrom(m_Slot))
+                {
+                    // the fire was lit and this hole can't see it: go back in (from where we are) and try another hole
+                    m_Phase = 2;
+                    m_PhaseTimer = moveSeconds * (1f - t);
+                }
+                else if (t >= 1f) { m_Phase = 1; m_PhaseTimer = 0f; }
                 break;
             }
             case 1:
                 head.position = show;
+                if (FireBurns())
+                {
+                    if (FireBlockedFrom(m_Slot)) { m_Phase = 2; m_PhaseTimer = 0f; }   // can't see it from here
+                    else m_PhaseTimer = 0f;                                            // stays out, staring at the fire
+                }
                 if (m_PhaseTimer >= staySeconds) { m_Phase = 2; m_PhaseTimer = 0f; }
                 break;
             case 2:
@@ -254,7 +298,7 @@ public class Basilisk : MonoBehaviour
                 head.position = hide;
                 if (m_PhaseTimer >= waitSeconds)
                 {
-                    m_Slot = (m_Slot + 1) % hidePoints.Length;
+                    m_Slot = NextSlot();
                     PlaceHeadInHole(m_Slot);
                     m_Phase = 0;
                     m_PhaseTimer = 0f;
@@ -264,8 +308,22 @@ public class Basilisk : MonoBehaviour
         }
     }
 
-    void DrawBeams(Vector3 dir, float length, bool strong)
+    void DrawBeams(Vector3 dir, float length, bool strong, bool meetAtAim)
     {
+        if (meetAtAim)
+        {
+            // both beams end on the same point (the flame / the shield), each stopped by anything in its way
+            float scaleM = strong ? 1.7f : 1f;
+            foreach (var beam in m_Beams)
+            {
+                beam.startWidth = 0.2f * scaleM;
+                beam.endWidth = 1.2f * scaleM;
+            }
+            SetBeamTo(m_Beams[0], eyeLeft.position, length);
+            SetBeamTo(m_Beams[1], eyeRight.position, length);
+            return;
+        }
+
         float scale = strong ? 1.7f : 1f;
         foreach (var beam in m_Beams)
         {
@@ -296,6 +354,13 @@ public class Basilisk : MonoBehaviour
             beam.enabled = on;
         foreach (var beam in m_ReturnBeams)
             beam.enabled = on;
+    }
+
+    void SetBeamTo(LineRenderer beam, Vector3 from, float maxLength)
+    {
+        Vector3 toAim = m_AimPoint - from;
+        float length = Mathf.Min(toAim.magnitude, maxLength + 0.5f);
+        SetBeam(beam, from, toAim.sqrMagnitude > 0.0001f ? toAim.normalized : head.forward, length);
     }
 
     static void SetBeam(LineRenderer beam, Vector3 from, Vector3 dir, float length)

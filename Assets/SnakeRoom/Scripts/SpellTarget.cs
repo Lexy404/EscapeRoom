@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -7,5 +8,24 @@ using UnityEngine;
 /// </summary>
 public abstract class SpellTarget : MonoBehaviour
 {
+    /// <summary>All targets that are switched on (used for forgiving aim).</summary>
+    public static readonly List<SpellTarget> All = new List<SpellTarget>();
+
+    protected virtual void OnEnable() { All.Add(this); }
+    protected virtual void OnDisable() { All.Remove(this); }
+
+    /// <summary>The middle of the target's collider (where aiming counts), or its position if it has none.</summary>
+    public Vector3 AimCenter
+    {
+        get
+        {
+            var c = GetComponentInChildren<Collider>();
+            return c != null && c.enabled ? c.bounds.center : transform.position;
+        }
+    }
+
+    /// <summary>False = forgiving aim skips this target (e.g. flames that are already out).</summary>
+    public virtual bool Targetable => true;
+
     public abstract void OnSpell(string spellId);
 }
