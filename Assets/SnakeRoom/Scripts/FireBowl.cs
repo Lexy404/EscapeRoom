@@ -6,7 +6,8 @@ public class FireBowl : SpellTarget
     public GameObject flame;
     [Tooltip("The point the basilisk looks at when the fire burns.")]
     public Transform lookPoint;
-    public float burnSeconds = 30f;
+    [Tooltip("How long the fire burns after Incendio (seconds). Casting again starts the time over.")]
+    public float burnSeconds = 60f;
 
     float m_TimeLeft;
 

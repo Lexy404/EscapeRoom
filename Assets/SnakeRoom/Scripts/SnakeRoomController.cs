@@ -7,7 +7,7 @@ using UnityEngine;
 ///   Lumos  : after the wand light has been on for a moment, the basilisk wakes up.
 ///   (Basilisk, FireBowl, GreenFlames and ShieldTarget handle their own parts.)
 ///   Win    : the basilisk turns to stone -> the gate opens and the Glacius book appears.
-///   Death  : the player turns to stone -> screen goes grey -> the room starts over.
+///   Death  : the player turns to stone -> screen goes grey -> the room starts over (finished puzzle steps stay done).
 /// </summary>
 public class SnakeRoomController : MonoBehaviour
 {
@@ -74,7 +74,7 @@ public class SnakeRoomController : MonoBehaviour
     void Start()
     {
         m_GateClosed = gate.position;
-        ResetRoom(teleportOnStart);
+        ResetRoom(teleportOnStart, false);
     }
 
     void Update()
@@ -92,8 +92,8 @@ public class SnakeRoomController : MonoBehaviour
             if (m_TailTimer >= m_NextTail)
             {
                 m_TailTimer = 0f;
-                m_NextTail = tailEverySeconds;
-                tailPass.Play();
+                // The tail never slides through the player: if they stand on its path, try again in a few seconds.
+                m_NextTail = tailPass.Play() ? tailEverySeconds : 3f;
             }
         }
 
@@ -202,7 +202,7 @@ public class SnakeRoomController : MonoBehaviour
         }
         SetStoneAmount(1f);
         yield return new WaitForSeconds(1.5f);
-        ResetRoom(true);
+        ResetRoom(true, true);
         for (float t = 0f; t < 1f; t += Time.deltaTime)
         {
             SetStoneAmount(1f - t);
@@ -231,13 +231,20 @@ public class SnakeRoomController : MonoBehaviour
         if (Wand.Instance != null)
             Wand.Instance.UnlockSpell("glacius");     // does nothing until the team adds a spell with this id
         if (GameHUD.Instance != null)
-            GameHUD.Instance.ShowMessage("קיבלתם את ספר הלחש Glacius!");
+            GameHUD.Instance.ShowMessage("קיבלתם את ספר הלחש גלאסיוס!");
         Debug.Log("[SnakeRoom] Book collected - room solved.");
     }
 
     // ---------------------------------------------------------------- reset
 
-    void ResetRoom(bool teleport)
+    /// <summary>
+    /// Back to the start. keepProgress (after the player was petrified): puzzle steps that are done for good stay done
+    /// (the green flames stay out, a shield that already stands on the pedestal stays there). Temporary things start
+    /// over: the fire goes out, Lumos goes out, the snake falls asleep again (Lumos wakes it, as at the start).
+    /// The order of the puzzle is still enforced by the parts themselves: Aguamenti needs the fire lit in this attempt,
+    /// Leviosa needs the green flames out.
+    /// </summary>
+    void ResetRoom(bool teleport, bool keepProgress)
     {
         if (m_GateRoutine != null)
             StopCoroutine(m_GateRoutine);
@@ -249,8 +256,10 @@ public class SnakeRoomController : MonoBehaviour
         book.gameObject.SetActive(false);
         tailPass.Stop();
         fireBowl.ResetState();
-        flames.ResetState();
-        shield.ResetState();
+        if (!(keepProgress && flames.Extinguished))
+            flames.ResetState();
+        if (!(keepProgress && shield.IsPlaced))
+            shield.ResetState();       // also stops a shield that was still flying: it goes home and can be sent again
         basilisk.ResetState();
         // Back to the very start: the wand light goes out too, so the snake sleeps until Lumos is cast again.
         var lumos = Wand.Instance != null ? Wand.Instance.FindSpell<LumosSpell>() : null;

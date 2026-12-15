@@ -2097,6 +2097,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 872718724256949566, guid: 97ef6dd630c131a499ecf7c100e1e311, type: 3}
+      propertyPath: m_fontColor32.rgba
+      value: 6740479
+      objectReference: {fileID: 0}
+    - target: {fileID: 872718724256949566, guid: 97ef6dd630c131a499ecf7c100e1e311, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
+      objectReference: {fileID: 0}
     - target: {fileID: 2476309532542652932, guid: 97ef6dd630c131a499ecf7c100e1e311, type: 3}
       propertyPath: m_Name
       value: SnakeRoom
@@ -2146,7 +2154,7 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 8947738891519343165, guid: 97ef6dd630c131a499ecf7c100e1e311, type: 3}
-      insertIndex: 3
+      insertIndex: -1
       addedObject: {fileID: 0}
   m_SourcePrefab: {fileID: 100100000, guid: 97ef6dd630c131a499ecf7c100e1e311, type: 3}
 --- !u!1660057539 &9223372036854775807

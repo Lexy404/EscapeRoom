@@ -1782,7 +1782,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::FireBowl
   flame: {fileID: 7880206159611288963}
   lookPoint: {fileID: 6296299622982716419}
-  burnSeconds: 30
+  burnSeconds: 60
 --- !u!1 &2416536178691533177
 GameObject:
   m_ObjectHideFlags: 0
@@ -1952,6 +1952,7 @@ MonoBehaviour:
   fromLocal: {x: -11, y: 0.5, z: 5}
   toLocal: {x: 11, y: 0.5, z: 5}
   speed: 3
+  personalSpace: 1.5
 --- !u!114 &5693380181488642410
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1976,6 +1977,12 @@ MonoBehaviour:
   teleportOnStart: 1
   wakeDelay: 2
   tailEverySeconds: 25
+  darkAir: 1
+  fogColor: {r: 0.005, g: 0.005, b: 0.008, a: 1}
+  fogDensity: 0.05
+  ambientColor: {r: 0.03, g: 0.03, b: 0.04, a: 1}
+  roomHalfSize: {x: 8.2, y: 4, z: 8.2}
+  roomCenterHeight: 3.5
 --- !u!114 &111348340281364121
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5076,14 +5083,23 @@ MonoBehaviour:
   shield: {fileID: 4906285216795884842}
   room: {fileID: 5693380181488642410}
   beamMaterial: {fileID: 2100000, guid: e148ed0e64ab7fb448aa1b449f92e80f, type: 2}
-  huntSeconds: 11
-  killSeconds: 1.5
+  killSeconds: 3
   stoneSeconds: 4
   moveSeconds: 3
   staySeconds: 7
   waitSeconds: 2
   segmentSpacing: 0.7
   beamLength: 18
+  sweepSeconds: 12
+  sweepHalfAngle: 50
+  sweepDistance: 12
+  aimSpeed: 8
+  stareHoldSeconds: 1.5
+  spellRevealSeconds: 4
+  revealGlowColor: {r: 0.55, g: 0.5, b: 0.35, a: 1}
+  personalSpace: 1.3
+  retreatSeconds: 1.5
+  finalSlot: 0
 --- !u!1 &6909306254242647032
 GameObject:
   m_ObjectHideFlags: 0

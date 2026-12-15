@@ -73,6 +73,10 @@ public static class SnakeRoomUtil
         if (room != null && !room.PuzzleOpen)
             return;
 
+        // The spell's flash gives the player away for a few seconds, even in the dark.
+        if (room != null && room.basilisk != null)
+            room.basilisk.RevealPlayer();
+
         Debug.Log("[SnakeRoom] cast " + spellId);
         var target = FindTarget(aim.position, aim.forward);
         if (target != null)
