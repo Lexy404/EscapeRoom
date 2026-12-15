@@ -119,6 +119,21 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!115 &56608549
+MonoScript:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 7
+  m_DefaultReferences: {}
+  m_Icon: {fileID: 0}
+  m_Type: 0
+  m_ExecutionOrder: 0
+  m_ClassName: SnakeRoomAguamenti
+  m_Namespace: 
+  m_AssemblyName: Assembly-CSharp
 --- !u!1 &140735512
 GameObject:
   m_ObjectHideFlags: 0
@@ -480,6 +495,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::LumosSpell
   id: lumos
   displayName: "\u05DC\u05D5\u05DE\u05D5\u05E1"
+  menuName: 
   incantation: Lumos
   color: {r: 1, g: 0.95, b: 0.78, a: 1}
   unlocked: 1
@@ -542,6 +558,56 @@ MonoBehaviour:
   disc: {fileID: 1031652347}
   halo: {fileID: 1298219855}
   haloScale: 3.2
+--- !u!1 &616371419
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 616371420}
+  - component: {fileID: 616371421}
+  m_Layer: 0
+  m_Name: Aguamenti
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &616371420
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 616371419}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 740835609}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &616371421
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 616371419}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 56608549}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SnakeRoomAguamenti
+  id: aguamenti
+  displayName: "\u05D0\u05D2\u05D5\u05D5\u05DE\u05E0\u05D8\u05D9"
+  menuName: 
+  incantation: Aguamenti
+  color: {r: 0.3, g: 0.65, b: 1, a: 1}
+  unlocked: 1
 --- !u!1 &689073237
 GameObject:
   m_ObjectHideFlags: 0
@@ -731,6 +797,9 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 317533771}
+  - {fileID: 1966405979}
+  - {fileID: 616371420}
+  - {fileID: 1925221288}
   m_Father: {fileID: 1454890281}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &740835610
@@ -752,8 +821,7 @@ MonoBehaviour:
   menuFontMaterial: {fileID: 2100000, guid: 3fa0cf1ec8c024ef58742aa3d7f9594d, type: 2}
   menuPanelMaterial: {fileID: 2100000, guid: 1104f758971d84262baad85ed4fada49, type: 2}
   learnedMessage: "\u05DC\u05DE\u05D3\u05EA\u05DD \u05DC\u05D7\u05E9 \u05D7\u05D3\u05E9: {0}!"
-  lockedName: '?'
-  lockedHint: "\u05DC\u05D7\u05E9 \u05E9\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05DC\u05DE\u05D3"
+  menuHint: "\u05D4\u05D8\u05D5 \u05D0\u05EA \u05D4\u05D2'\u05D5\u05D9\u05E1\u05D8\u05D9\u05E7 \u05D4\u05D9\u05DE\u05E0\u05D9 \u05D5\u05DC\u05D7\u05E6\u05D5 \u05E2\u05DC \u05D4\u05D4\u05D3\u05E7"
   actionsPausedByMenu:
   - XRI Right Locomotion/Snap Turn
   - XRI Right Locomotion/Turn
@@ -993,6 +1061,9 @@ MonoBehaviour:
   maxSpeed: 11
   yawFollowSpeed: 55
   landedEyeHeight: 0.6
+  chuteExitHeight: 5.6
+  showAfterLanding: []
+  startInDungeon: 0
   rumbleVolume: 1
   slideVolume: 0.85
   grabVolume: 1
@@ -1901,6 +1972,21 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!115 &1701603131
+MonoScript:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 7
+  m_DefaultReferences: {}
+  m_Icon: {fileID: 0}
+  m_Type: 0
+  m_ExecutionOrder: 0
+  m_ClassName: SnakeRoomLeviosa
+  m_Namespace: 
+  m_AssemblyName: Assembly-CSharp
 --- !u!1 &1871198334
 GameObject:
   m_ObjectHideFlags: 0
@@ -1976,6 +2062,121 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1871198334}
   m_CullTransparentMesh: 1
+--- !u!1 &1925221287
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1925221288}
+  - component: {fileID: 1925221289}
+  m_Layer: 0
+  m_Name: Leviosa
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1925221288
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1925221287}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 740835609}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1925221289
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1925221287}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1701603131}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SnakeRoomLeviosa
+  id: leviosa
+  displayName: "\u05D5\u05D9\u05D9\u05E0\u05D2\u05E8\u05D3\u05D9\u05D5\u05DD \u05DC\u05D1\u05D9\u05D5\u05E1\u05D4"
+  menuName: 
+  incantation: Wingardium Leviosa
+  color: {r: 0.85, g: 0.75, b: 1, a: 1}
+  unlocked: 1
+--- !u!115 &1936137592
+MonoScript:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 7
+  m_DefaultReferences: {}
+  m_Icon: {fileID: 0}
+  m_Type: 0
+  m_ExecutionOrder: 0
+  m_ClassName: SnakeRoomIncendio
+  m_Namespace: 
+  m_AssemblyName: Assembly-CSharp
+--- !u!1 &1966405978
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1966405979}
+  - component: {fileID: 1966405980}
+  m_Layer: 0
+  m_Name: Incendio
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1966405979
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1966405978}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 740835609}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1966405980
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1966405978}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1936137592}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SnakeRoomIncendio
+  id: incendio
+  displayName: "\u05D0\u05D9\u05E0\u05E1\u05E0\u05D3\u05D9\u05D5"
+  menuName: 
+  incantation: Incendio
+  color: {r: 1, g: 0.55, b: 0.15, a: 1}
+  unlocked: 1
 --- !u!1 &2016652316
 GameObject:
   m_ObjectHideFlags: 0

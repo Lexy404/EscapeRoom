@@ -78,6 +78,14 @@ public class Basilisk : MonoBehaviour
     public float aimToleranceDegrees = 12f;
     public Color lockColor = new Color(1f, 0.85f, 0.3f);
 
+    [Header("Beam brightness (VR comfort, Stage 4a)")]
+    [Tooltip("How bright the beam is at the eye (1 = the old, very bright look). Lower = dimmer.")]
+    [Range(0f, 1f)] public float beamStartBrightness = 0.3f;
+    [Tooltip("How bright the wide far end of the beam is (this is the part that fills the player's view).")]
+    [Range(0f, 1f)] public float beamEndBrightness = 0.15f;
+    [Tooltip("Extra dimming (multiplier) while the player stands in the beam, so it does not blind them.")]
+    [Range(0f, 1f)] public float beamBrightnessOnPlayer = 0.6f;
+
     const float MaxHeadSpeed = 5f;
     const float MinAimMoveDegrees = 10f;        // the player must really move the aim (not just stand and look) before the light can lock
     const float ShieldTurnDegreesPerSecond = 120f;
@@ -555,8 +563,12 @@ public class Basilisk : MonoBehaviour
     void DrawBeams(Vector3 dir, float length, bool strong, bool meetAtAim)
     {
         float scale = strong ? 1.7f : 1f;
+        float dim = m_Exposure > 0.01f ? beamBrightnessOnPlayer : 1f;
         foreach (var beam in m_Beams)
         {
+            // The beam material adds light (Glow shader): the vertex alpha scales how bright it is.
+            beam.startColor = new Color(1f, 1f, 1f, beamStartBrightness * dim);
+            beam.endColor = new Color(1f, 1f, 1f, beamEndBrightness * dim);
             beam.startWidth = 0.2f * scale;
             beam.endWidth = 1.2f * scale;
         }

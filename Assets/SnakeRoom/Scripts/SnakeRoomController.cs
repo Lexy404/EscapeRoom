@@ -173,7 +173,8 @@ public class SnakeRoomController : MonoBehaviour
         if (m_Overlay == null)
             return;
         m_Overlay.gameObject.SetActive(m_Alpha > 0.01f);
-        m_OverlayMaterial.color = new Color(0.5f, 0.5f, 0.52f, m_Alpha);
+        // Dark stone-grey, never fully opaque: a bright grey wall in front of the eyes is blinding in the headset.
+        m_OverlayMaterial.color = new Color(0.1f, 0.1f, 0.11f, m_Alpha * 0.9f);
     }
 
     /// <summary>The player stood in the beam too long.</summary>
@@ -196,17 +197,19 @@ public class SnakeRoomController : MonoBehaviour
     IEnumerator DeathRoutine()
     {
         IsDead = true;
-        for (float t = 0f; t < 0.5f; t += Time.deltaTime)
+        // About 0.9 seconds in all: darken 0.25 s, hold 0.25 s (the reset happens here, unseen), clear 0.4 s.
+        float from = m_Alpha;
+        for (float t = 0f; t < 0.25f; t += Time.deltaTime)
         {
-            SetStoneAmount(Mathf.Lerp(m_Alpha, 1f, t / 0.5f));
+            SetStoneAmount(Mathf.Lerp(from, 1f, t / 0.25f));
             yield return null;
         }
         SetStoneAmount(1f);
-        yield return new WaitForSeconds(1.5f);
+        yield return new WaitForSeconds(0.25f);
         ResetRoom(true, true);
-        for (float t = 0f; t < 1f; t += Time.deltaTime)
+        for (float t = 0f; t < 0.4f; t += Time.deltaTime)
         {
-            SetStoneAmount(1f - t);
+            SetStoneAmount(1f - t / 0.4f);
             yield return null;
         }
         SetStoneAmount(0f);
