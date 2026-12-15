@@ -89,6 +89,16 @@ public class IntroSequence : MonoBehaviour
     [Tooltip("DEV ONLY: skip the slideshow, the forest and the fall; start standing at the landing point in the dungeon. Turn off for the real game!")]
     [SerializeField] private bool startInDungeon;
 
+    [Header("Fall thoughts (HUD)")]
+    [Tooltip("When the rumble under the feet starts; replaced by the scream.")]
+    [SerializeField] private string rumbleThought = "מה זה הרעש הזה?";
+    [SerializeField] private string fallScream = "אאאאאאאאא!!!";
+    [Tooltip("The scream starts this long after the ground has opened.")]
+    [SerializeField] private float screamDelay = 0.4f;
+    [SerializeField] private float screamSeconds = 4f;
+    [Tooltip("Lumos goes out this long before the player hits the dungeon floor, so they wake up in the dark.")]
+    [SerializeField] private float lightOutBeforeImpact = 1f;
+
     [Header("Fall sounds")]
     [Range(0f, 1f)]
     [SerializeField] private float rumbleVolume = 1f;
@@ -186,9 +196,20 @@ public class IntroSequence : MonoBehaviour
             forestZone.SetActive(true); // generates the forest around the player behind the black screen
             yield return null;
         }
+        if (dungeonZone != null && !dungeonZone.activeSelf)
+        {
+            // Wake it once behind the black screen: it makes its sounds and meshes then, which would freeze the fall.
+            dungeonZone.SetActive(true);
+            dungeonZone.SetActive(false);
+            yield return null;
+        }
         FaceMoonToPlayer();
         if (m_State == State.Slideshow)
+        {
+            if (m_CharacterController != null)
+                m_CharacterController.enabled = true; // or they walk through the trees
             RestoreBehaviours(onlyGravity: false);
+        }
         if (Wand.Instance != null)
             Wand.Instance.SetInputEnabled(true);
         m_State = State.Wandering;
@@ -199,7 +220,12 @@ public class IntroSequence : MonoBehaviour
         if (fadeGroup != null)
             yield return Fade(1f, 0f, startFadeIn);
 
-        // The player's first thought, then the first objective.
+        m_FirstMoments = StartCoroutine(FirstMoments());
+    }
+
+    /// <summary>The player's first thought, the first objective, then the wand. The fall cuts it short.</summary>
+    IEnumerator FirstMoments()
+    {
         yield return new WaitForSeconds(thoughtDelay);
         var hud = GameHUD.Instance;
         if (hud == null)
@@ -213,14 +239,47 @@ public class IntroSequence : MonoBehaviour
 
         // Then the wand: it's dark, light it up.
         yield return new WaitForSeconds(4.6f); // the objective's announcement flies into the list
-        if (hud == null)
-            yield break;
+        TeachWand();
+    }
+
+    void TeachWand()
+    {
+        var hud = GameHUD.Instance;
+        if (m_WandTaught || hud == null)
+            return;
+        m_WandTaught = true;
         var lumos = Wand.Instance != null ? Wand.Instance.FindSpell<LumosSpell>() : null;
         if (lumos != null && lumos.IsLit)
-            yield break; // already found it on their own
+            return; // already found it on their own
         hud.ShowMessage(wandThought, 0f, GameHUD.MessageStyle.Thought);
         hud.ShowMessage(wandTutorial);
     }
+
+    /// <summary>The ground is giving way: thoughts about the forest no longer fit, but the objective stays.</summary>
+    void CutFirstMoments()
+    {
+        var hud = GameHUD.Instance;
+        if (m_FirstMoments != null)
+            StopCoroutine(m_FirstMoments);
+        if (hud == null)
+            return;
+        // Still explaining the wand: the player may not have read it, so once more in the dungeon.
+        if (m_WandTaught && hud.IsShowingMessage)
+            m_WandTaught = false;
+        hud.ClearMessages();
+        if (!string.IsNullOrEmpty(firstObjective))
+            hud.AddObjective(firstObjectiveId, firstObjective, GameHUD.PriorityStory, announce: false);
+    }
+
+    /// <summary>They fell before they learned to use the wand: after their first thought in the dungeon.</summary>
+    IEnumerator TeachWandInDungeon()
+    {
+        yield return new WaitForSeconds(1.5f);
+        TeachWand();
+    }
+
+    Coroutine m_FirstMoments;
+    bool m_WandTaught;
 
     void Update()
     {
@@ -303,6 +362,7 @@ public class IntroSequence : MonoBehaviour
         if (m_State != State.Wandering || xrOrigin == null)
             return;
         m_State = State.Falling;
+        CutFirstMoments();
         StartCoroutine(FallRoutine());
     }
 
@@ -317,6 +377,7 @@ public class IntroSequence : MonoBehaviour
         // 1. Rumble: the ground trembles for a moment (tiny vertical shake only, comfortable in VR).
         //    The sound swells with the shaking and cracks open exactly when the hole appears.
         PlayOneShot(m_RumbleClip, rumbleVolume);
+        Think(rumbleThought, rumbleDuration + screamDelay + 1f);
         var basePosition = origin.position;
         for (float t = 0f; t < rumbleDuration; t += Time.deltaTime)
         {
@@ -371,6 +432,8 @@ public class IntroSequence : MonoBehaviour
         float v = 0f;
         bool forestHidden = false;
         bool undergroundLit = false;
+        bool screamed = false, lightOut = false;
+        float falling = 0f;
         Vector3 eye = headPos;
         while (s < chute.Length)
         {
@@ -394,6 +457,23 @@ public class IntroSequence : MonoBehaviour
 
             PlaceRig(origin, eye, yaw, headLocal);
             UpdateFallAudio(v, sample.seat, dt);
+            falling += dt;
+            if (!screamed && falling >= screamDelay)
+            {
+                screamed = true;
+                Think(fallScream, screamSeconds);
+            }
+            if (!lightOut)
+            {
+                // The rest of the chute, then the drop to the floor.
+                var end = chute.Evaluate(chute.Length);
+                float toFloor = end.position.y - (landing.y + landedEyeHeight);
+                if ((chute.Length - s) / Mathf.Max(v, 0.1f) + DropSeconds(end.tangent.y * v, toFloor) <= lightOutBeforeImpact)
+                {
+                    lightOut = true;
+                    PutOutLight();
+                }
+            }
 
             if (!undergroundLit && eye.y < groundY - 0.3f)
             {
@@ -415,9 +495,8 @@ public class IntroSequence : MonoBehaviour
         var velocity = exitSample.tangent * v;
         float floorY = landing.y;
         {
-            float drop = Mathf.Max(0.1f, eye.y - (floorY + landedEyeHeight));
             float vy = velocity.y;
-            float fallTime = (vy + Mathf.Sqrt(vy * vy + 2f * Gravity * drop)) / Gravity;
+            float fallTime = DropSeconds(vy, eye.y - (floorY + landedEyeHeight));
             var toLanding = new Vector3(landing.x - eye.x, 0f, landing.z - eye.z);
             var horizontal = toLanding / Mathf.Max(fallTime, 0.1f);
             velocity = new Vector3(horizontal.x, vy, horizontal.z);
@@ -425,6 +504,11 @@ public class IntroSequence : MonoBehaviour
         while (eye.y > floorY + landedEyeHeight)
         {
             float dt = Time.deltaTime;
+            if (!lightOut && DropSeconds(velocity.y, eye.y - (floorY + landedEyeHeight)) <= lightOutBeforeImpact)
+            {
+                lightOut = true;
+                PutOutLight();
+            }
             velocity.y -= Gravity * dt;
             eye += velocity * dt;
             var flat = new Vector3(velocity.x, 0f, velocity.z);
@@ -449,6 +533,8 @@ public class IntroSequence : MonoBehaviour
         }
         PlaceRig(origin, impactEye, yaw, headLocal);
         Debug.Log("[IntroSequence] Landed in the dungeon.");
+        if (!lightOut)
+            PutOutLight();
 
         if (fadeGroup != null)
             yield return Fade(0f, 1f, landingFadeOut);
@@ -474,8 +560,34 @@ public class IntroSequence : MonoBehaviour
 
         RestoreBehaviours(onlyGravity: false);
         m_State = State.Done;
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(true);
         Debug.Log("[IntroSequence] Player movement restored.");
         DungeonEntered?.Invoke();
+        if (!m_WandTaught)
+            StartCoroutine(TeachWandInDungeon());
+    }
+
+    static void Think(string text, float seconds)
+    {
+        if (GameHUD.Instance != null)
+            GameHUD.Instance.ShowUrgent(text, seconds, GameHUD.MessageStyle.Thought);
+    }
+
+    /// <summary>How long it takes to fall this far, starting at this vertical speed (up = positive).</summary>
+    static float DropSeconds(float verticalSpeed, float height) =>
+        (verticalSpeed + Mathf.Sqrt(verticalSpeed * verticalSpeed + 2f * Gravity * Mathf.Max(0.1f, height))) / Gravity;
+
+    /// <summary>The wand goes out, and stays out until the player wakes up.</summary>
+    static void PutOutLight()
+    {
+        var wand = Wand.Instance;
+        if (wand == null)
+            return;
+        wand.SetInputEnabled(false);
+        var lumos = wand.FindSpell<LumosSpell>();
+        if (lumos != null && lumos.IsLit)
+            lumos.SetLit(false);
     }
 
     // ---------------------------------------------------------------- dungeon arrival

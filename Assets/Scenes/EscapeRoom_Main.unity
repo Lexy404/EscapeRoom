@@ -290,6 +290,7 @@ MonoBehaviour:
   messageFontSize: 0.6
   hintFontSize: 0.34
   minSecondsBeforeDismiss: 0.7
+  maxSecondsOnScreen: 8
   tasksAngles: {x: 18, y: 18}
   tasksWidth: 0.6
   taskFontSize: 0.32
@@ -1028,7 +1029,12 @@ MonoBehaviour:
   chuteExitHeight: 5.6
   showAfterLanding:
   - {fileID: 6017904706274376615}
-  startInDungeon: 1
+  startInDungeon: 0
+  rumbleThought: "\u05DE\u05D4 \u05D6\u05D4 \u05D4\u05E8\u05E2\u05E9 \u05D4\u05D6\u05D4?"
+  fallScream: "\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0!!!"
+  screamDelay: 0.4
+  screamSeconds: 4
+  lightOutBeforeImpact: 1
   rumbleVolume: 1
   slideVolume: 0.85
   grabVolume: 1
