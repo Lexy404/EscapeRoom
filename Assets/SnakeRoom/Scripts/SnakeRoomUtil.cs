@@ -54,7 +54,8 @@ public static class SnakeRoomUtil
     /// A spell was cast: find what the wand points at, and if it is a SpellTarget, tell it.
     /// The real wand is used when it is active, otherwise the camera (so it also works in the editor).
     /// </summary>
-    public static void Cast(string spellId)
+    /// <summary>Where the player aims: the wand tip with a headset, the view in the editor (no headset).</summary>
+    public static bool GetAim(out Vector3 origin, out Vector3 direction)
     {
         Transform aim = null;
         var wand = Wand.Instance;
@@ -65,7 +66,14 @@ public static class SnakeRoomUtil
             aim = wand.Tip;
         else if (Camera.main != null)
             aim = Camera.main.transform;
-        if (aim == null)
+        origin = aim != null ? aim.position : Vector3.zero;
+        direction = aim != null ? aim.forward : Vector3.forward;
+        return aim != null;
+    }
+
+    public static void Cast(string spellId)
+    {
+        if (!GetAim(out var aimOrigin, out var aimDirection))
             return;
 
         // The puzzle spells only count once the snake is awake.
@@ -78,7 +86,7 @@ public static class SnakeRoomUtil
             room.basilisk.RevealPlayer();
 
         Debug.Log("[SnakeRoom] cast " + spellId);
-        var target = FindTarget(aim.position, aim.forward);
+        var target = FindTarget(aimOrigin, aimDirection);
         if (target != null)
             target.OnSpell(spellId);
     }

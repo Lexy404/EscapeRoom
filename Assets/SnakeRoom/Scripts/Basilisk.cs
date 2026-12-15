@@ -36,7 +36,7 @@ public class Basilisk : MonoBehaviour
     [Header("Timing (seconds)")]
     [Tooltip("How long the player must stay in a beam, without a break, to turn to stone.")]
     public float killSeconds = 2.5f;
-    public float stoneSeconds = 4f;      // how long the reflection takes to turn the snake to stone
+    public float stoneSeconds = 4f;      // no longer used: see reflectSeconds (active ending)
     public float moveSeconds = 3f;       // head coming out / going back
     public float staySeconds = 7f;       // head stays out
     public float waitSeconds = 2f;       // pause between slots
@@ -71,9 +71,18 @@ public class Basilisk : MonoBehaviour
     [Tooltip("The hole the head comes out of for the ending (the one nearest the final point).")]
     public int finalSlot = 0;
 
+    [Header("Active ending (aiming the shield)")]
+    [Tooltip("After the shield stands and Leviosa switches on aiming: this many seconds of aiming at the eyes, in a row, turn the snake to stone.")]
+    public float reflectSeconds = 1.5f;
+    [Tooltip("How far (degrees) the aim may be from the snake's eyes and still count as a hit.")]
+    public float aimForgivenessDegrees = 20f;
+    public Color lockColor = new Color(1f, 0.85f, 0.3f);
+
     const float MaxHeadSpeed = 5f;       // metres per second: no sudden jumps of the head
 
     bool m_Awake, m_Stone, m_Staring, m_Retreating;
+    bool m_WasLocked;
+    Vector3 m_FreeDir;
     float m_Exposure, m_ReflectTimer, m_PhaseTimer, m_SweepTime, m_StareRelease, m_RevealUntil;
     int m_Slot, m_Phase;          // phase: 0 coming out, 1 staying, 2 going back, 3 waiting
     Vector3 m_AimPoint, m_AimVelocity, m_StarePoint;
@@ -148,6 +157,7 @@ public class Basilisk : MonoBehaviour
         m_Retreating = false;
         m_Exposure = 0f;
         m_ReflectTimer = 0f;
+        m_WasLocked = false;
         m_RevealUntil = 0f;
         m_Slot = 0;
         m_Phase = 3;
@@ -269,11 +279,7 @@ public class Basilisk : MonoBehaviour
         if (shieldMode)
         {
             bool onShield = headOut && Vector3.Distance(m_AimPoint, shield.transform.position) < 0.5f && ShieldIsVisible(eye);
-            m_ReflectTimer = onShield ? m_ReflectTimer + dt : Mathf.Max(0f, m_ReflectTimer - dt);
-            DrawReturnBeams(onShield);
-            Tint(m_ReflectTimer / stoneSeconds);
-            if (m_ReflectTimer >= stoneSeconds)
-                BecomeStone();
+            UpdateAiming(eye, onShield, dt);
         }
     }
 
@@ -560,17 +566,61 @@ public class Basilisk : MonoBehaviour
         SetBeam(m_Beams[1], eyeRight.position, dir, length);
     }
 
-    // While the shield catches the beams, thick light flows back from the shield into the snake's eyes.
-    void DrawReturnBeams(bool on)
+    /// <summary>
+    /// The active ending. The shield stands; a second Leviosa switched on aiming. The light bounces from the shield towards
+    /// where the player aims (wand, or the view on a PC). If that is within aimForgivenessDegrees of the snake's eyes, the
+    /// light snaps to the eyes (gold); after reflectSeconds in a row the snake turns to stone. The player is never in danger here.
+    /// </summary>
+    void UpdateAiming(Vector3 eye, bool onShield, float dt)
+    {
+        bool aiming = shield.IsAiming && SnakeRoomUtil.GetAim(out _, out _);
+        bool locked = false;
+        Vector3 shieldPos = shield.transform.position;
+        Vector3 toEye = (eye - shieldPos).normalized;
+        Vector3 outDir = toEye;
+        if (aiming)
+        {
+            SnakeRoomUtil.GetAim(out var origin, out var aimDir);
+            float angle = Vector3.Angle(aimDir, eye - origin);          // how far the aim is from the eyes
+            locked = onShield && angle <= aimForgivenessDegrees;
+            // Where the free (not locked) light goes: to the spot the player is pointing at.
+            float reach = SnakeRoomUtil.FirstHit(origin, aimDir, 12f, out var hit) ? hit.distance : 12f;
+            Vector3 point = origin + aimDir * reach;
+            Vector3 free = point - shieldPos;
+            if (free.sqrMagnitude > 0.01f)
+                m_FreeDir = free.normalized;
+            if (m_FreeDir == Vector3.zero)
+                m_FreeDir = toEye;
+            outDir = locked ? toEye : m_FreeDir;
+        }
+
+        m_ReflectTimer = locked ? m_ReflectTimer + dt : Mathf.Max(0f, m_ReflectTimer - dt * 2f);
+        float progress = m_ReflectTimer / Mathf.Max(0.1f, reflectSeconds);
+        if (locked && !m_WasLocked)
+            SnakeRoomSound.Play(shieldPos, 0.7f);          // "click": the light found the eyes
+        m_WasLocked = locked;
+
+        if (aiming)
+            shield.AimVisual(toEye, outDir, progress);
+        DrawReturnBeams(aiming && onShield, locked, outDir, shieldPos);
+        Tint(progress);
+        if (m_ReflectTimer >= reflectSeconds)
+            BecomeStone();
+    }
+
+    // Light flows back from the shield: thick and gold into the eyes when locked, a thin pale beam where the player aims otherwise.
+    void DrawReturnBeams(bool on, bool locked, Vector3 outDir, Vector3 shieldPos)
     {
         for (int i = 0; i < m_ReturnBeams.Length; i++)
         {
             var eye = i == 0 ? eyeLeft : eyeRight;
-            m_ReturnBeams[i].startWidth = 0.9f;
-            m_ReturnBeams[i].endWidth = 0.15f;
-            m_ReturnBeams[i].SetPosition(0, shield.transform.position);
-            m_ReturnBeams[i].SetPosition(1, eye.position);
-            m_ReturnBeams[i].enabled = on;
+            var beam = m_ReturnBeams[i];
+            beam.startWidth = locked ? 0.9f : 0.25f;
+            beam.endWidth = locked ? 0.15f : 0.5f;
+            beam.startColor = beam.endColor = locked ? lockColor : new Color(0.75f, 0.8f, 0.9f);
+            beam.SetPosition(0, shieldPos);
+            beam.SetPosition(1, locked ? eye.position : shieldPos + outDir * 6f);
+            beam.enabled = on;
         }
     }
 
