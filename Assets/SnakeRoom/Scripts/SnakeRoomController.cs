@@ -27,6 +27,8 @@ public class SnakeRoomController : MonoBehaviour
     public bool teleportOnStart = true;
     public float wakeDelay = 2f;          // seconds of Lumos before the snake wakes
     public float tailEverySeconds = 25f;
+    [Tooltip("Stage 4b: while the snake is awake the tail passes again every so often (random seconds, min and max).")]
+    public Vector2 tailAwakeRange = new Vector2(18f, 28f);
 
     [Header("Room air (only while the player is inside this room; the forest's settings come back on leaving)")]
     public bool darkAir = true;
@@ -87,13 +89,20 @@ public class SnakeRoomController : MonoBehaviour
             m_LumosTimer = SnakeRoomUtil.LumosOn() ? m_LumosTimer + Time.deltaTime : 0f;
             if (m_LumosTimer >= wakeDelay)
                 basilisk.Wake();
+        }
 
+        // The tail slides through the room now and then, also while the snake is awake (it is an obstacle, stage 4b).
+        // Not in the ending (the shield stands) and never through the player: it stops by itself if someone is in the way.
+        if (!shield.IsPlaced)
+        {
             m_TailTimer += Time.deltaTime;
             if (m_TailTimer >= m_NextTail)
             {
                 m_TailTimer = 0f;
-                // The tail never slides through the player: if they stand on its path, try again in a few seconds.
-                m_NextTail = tailPass.Play() ? tailEverySeconds : 3f;
+                float next = basilisk.IsAwake
+                    ? Random.Range(Mathf.Min(tailAwakeRange.x, tailAwakeRange.y), Mathf.Max(tailAwakeRange.x, tailAwakeRange.y))
+                    : tailEverySeconds;
+                m_NextTail = tailPass.Play() ? next : 3f;
             }
         }
 

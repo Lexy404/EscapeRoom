@@ -18,6 +18,9 @@ public enum SnakeReflectionMode
 /// The copy is not a GameObject: it is just draw commands, so it has no scripts, no colliders and cannot hurt anyone.
 /// The copy is the real snake's renderers, so when the placeholder is replaced by the real model, list its renderers in
 /// Basilisk > Body Renderers and the reflection follows (as long as each one has a MeshFilter).
+/// Stage 4b: the puddle is there from the start of the room (a pool in the middle of the floor). It shows the snake's
+/// head, its glowing eyes, its beams (as thin light cones) and the passing tail, so the player can see where the snake is
+/// without looking at it. It works also while the snake is still asleep (the tail).
 /// "Mode" lets you compare the rays-only version with the reflections version, or switch reflections off.
 /// </summary>
 [DefaultExecutionOrder(100)]       // after the snake moved its body in its own LateUpdate
@@ -37,6 +40,23 @@ public class SnakeReflections : MonoBehaviour
     public Shader maskShader;
     public Shader mirrorShader;
     public Shader puddleShader;
+
+    [Header("Stage 4b")]
+    [Tooltip("0 = old scene values. Play (or SnakeRoom > Upgrade Room (Stage 4b)) applies the 4b values and sets this to 2.")]
+    public int settingsVersion = 0;
+    [Tooltip("The puddle is there from the start (not only after Aguamenti).")]
+    public bool alwaysThere = true;
+    [Tooltip("The tail that passes through the room (found by itself).")]
+    public TailPass tailPass;
+    [Tooltip("Makes the snake's glowing eyes brighter in the puddle, so the head can be found in the dark.")]
+    [Range(1f, 4f)] public float eyeBoost = 2.5f;
+    [Tooltip("A faint light added to the body in the puddle, so its shape shows against the dark water.")]
+    [Range(0f, 0.3f)] public float bodyGlow = 0.07f;
+    [Tooltip("Draw the snake's two beams in the puddle (thin light cones).")]
+    public bool showBeams = true;
+    public Color beamReflectionColor = new Color(1f, 0.82f, 0.25f);
+    [Tooltip("Not drawn when the player is farther than this from the room's centre (saves work in the forest).")]
+    public float drawDistance = 14f;
 
     [Header("Puddle")]
     public float puddleRadius = 1.7f;
@@ -82,6 +102,9 @@ public class SnakeReflections : MonoBehaviour
     static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     static readonly int SelfLightId = Shader.PropertyToID("_SelfLight");
 
+    Mesh m_ConeMesh;
+    MaterialPropertyBlock[] m_ConeBlocks;
+    int m_PartsFromBody, m_TailCount = -1;
     Material m_PuddleMaskMat, m_ShieldMaskMat, m_PuddleMirrorMat, m_ShieldMirrorMat, m_WaterMat;
     GameObject m_PuddleMaskGo, m_WaterGo, m_ShieldMaskGo;
     Mesh m_PuddleMesh, m_DiscMesh;
@@ -95,13 +118,26 @@ public class SnakeReflections : MonoBehaviour
 
     // ---------------------------------------------------------------- set up
 
+    /// <summary>The stage 4b look (called by Play when the scene still has the old values, and by the upgrade menu).</summary>
+    public void ApplyStage4bDefaults()
+    {
+        puddleSizeScale = 2.0f;        // was 1.5: a bigger pool shows the snake from the side holes too
+        puddleFadeDistance = 9f;       // was 7
+        waterOpacity = 0.5f;           // was 0.55
+        puddleBrightness = 1.0f;       // was 0.8
+        settingsVersion = 2;
+    }
+
     void Awake()
     {
+        if (settingsVersion < 2)
+            ApplyStage4bDefaults();
         if (basilisk == null) basilisk = GetComponent<Basilisk>();
         if (basilisk == null) basilisk = GetComponentInParent<Basilisk>();
         if (room == null && basilisk != null) room = basilisk.room;
         if (shield == null && basilisk != null) shield = basilisk.shield;
         if (flames == null && room != null) flames = room.flames;
+        if (tailPass == null && room != null) tailPass = room.tailPass;
 
         if (maskShader == null) maskShader = Shader.Find("SnakeRoom/StencilMask");
         if (mirrorShader == null) mirrorShader = Shader.Find("SnakeRoom/MirrorSnake");
@@ -121,6 +157,8 @@ public class SnakeReflections : MonoBehaviour
 
         m_PuddleMesh = BuildPuddleMesh();
         m_DiscMesh = BuildDiscMesh();
+        m_ConeMesh = BuildConeMesh();
+        m_ConeBlocks = new[] { new MaterialPropertyBlock(), new MaterialPropertyBlock() };
 
         Transform parent = room != null ? room.transform : transform;
         m_PuddleMaskGo = MakeObject("PuddleMask", parent, m_PuddleMesh, m_PuddleMaskMat);
@@ -131,6 +169,8 @@ public class SnakeReflections : MonoBehaviour
         m_ShieldMaskGo.SetActive(false);
 
         CollectParts();
+        if (alwaysThere)
+            m_Amount = 1f;                 // already full size when the room starts
         m_Ready = true;
     }
 
@@ -140,6 +180,7 @@ public class SnakeReflections : MonoBehaviour
             if (m != null) Destroy(m);
         if (m_PuddleMesh != null) Destroy(m_PuddleMesh);
         if (m_DiscMesh != null) Destroy(m_DiscMesh);
+        if (m_ConeMesh != null) Destroy(m_ConeMesh);
         if (m_PuddleMaskGo != null) Destroy(m_PuddleMaskGo);
         if (m_WaterGo != null) Destroy(m_WaterGo);
         if (m_ShieldMaskGo != null) Destroy(m_ShieldMaskGo);
@@ -182,6 +223,16 @@ public class SnakeReflections : MonoBehaviour
                 parts.Add(eye.GetComponent<Renderer>());
                 eyes.Add(true);
             }
+        m_PartsFromBody = parts.Count;
+        // the tail's round parts (they are copies made at runtime, so they are collected again when their number changes)
+        m_TailCount = tailPass != null && tailPass.Renderers != null ? tailPass.Renderers.Length : 0;
+        if (m_TailCount > 0)
+            foreach (var r in tailPass.Renderers)
+                if (r != null && r.GetComponent<MeshFilter>() != null)
+                {
+                    parts.Add(r);
+                    eyes.Add(false);
+                }
         m_Parts = parts.ToArray();
         m_IsEye = eyes.ToArray();
         m_PartMeshes = new Mesh[m_Parts.Length];
@@ -244,16 +295,62 @@ public class SnakeReflections : MonoBehaviour
         return mesh;
     }
 
+    // A thin cone along +Z, length 1: radius 0.1 at the start and 0.6 at the end (like the beam's 0.2 .. 1.2 width).
+    static Mesh BuildConeMesh()
+    {
+        const int N = 8;
+        var vertices = new Vector3[N * 2];
+        var triangles = new List<int>();
+        for (int k = 0; k < N; k++)
+        {
+            float a = k * Mathf.PI * 2f / N;
+            vertices[k] = new Vector3(Mathf.Cos(a) * 0.1f, Mathf.Sin(a) * 0.1f, 0f);
+            vertices[N + k] = new Vector3(Mathf.Cos(a) * 0.6f, Mathf.Sin(a) * 0.6f, 1f);
+        }
+        for (int k = 0; k < N; k++)
+        {
+            int k2 = (k + 1) % N;
+            triangles.AddRange(new[] { k, N + k, N + k2, k, N + k2, k2 });
+        }
+        var mesh = new Mesh { name = "BeamCone" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles.ToArray();
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    // Is the player (the camera) close enough to the room for any of this to matter?
+    bool PlayerNearRoom()
+    {
+        var cam = Camera.main;
+        if (cam == null)
+            return false;
+        Vector3 centre = (room != null ? room.transform.position : transform.position) + Vector3.up * roomCenterHeight;
+        return Vector3.Distance(cam.transform.position, centre) < drawDistance + roomHalfSize.x;
+    }
+
     // ---------------------------------------------------------------- every frame
 
     void LateUpdate()
     {
         if (!m_Ready)
             return;
+        if (!PlayerNearRoom())
+        {
+            // far away (e.g. in the forest): nothing is drawn or stamped
+            m_WaterGo.SetActive(false);
+            m_PuddleMaskGo.SetActive(false);
+            m_ShieldMaskGo.SetActive(false);
+            return;
+        }
+        int tailNow = tailPass != null && tailPass.Renderers != null ? tailPass.Renderers.Length : 0;
+        if (tailNow != m_TailCount)
+            CollectParts();
         bool mirrors = mode == SnakeReflectionMode.RaysAndReflections;
         bool puddleOn = UpdatePuddle(mirrors, out Vector3 puddleCentre);
         bool shieldOn = UpdateShieldMask(mirrors, out Vector3 shieldCentre, out Vector3 shieldNormal);
-        if (!mirrors || basilisk == null || !basilisk.IsAwake)
+        if (!mirrors || basilisk == null)
             return;
 
         // The room's box, in world space (the snake is only reflected where it is inside the room).
@@ -263,9 +360,13 @@ public class SnakeReflections : MonoBehaviour
         m_Bounds = new Bounds(centre, roomHalfSize * 6f);
 
         if (puddleOn)
-            DrawMirror(m_PuddleMirrorMat, m_PuddleBlocks, puddleCentre, Vector3.up, puddleBrightness, puddleTint, puddleFadeDistance, clipMin, clipMax);
+        {
+            DrawMirror(m_PuddleMirrorMat, m_PuddleBlocks, puddleCentre, Vector3.up, puddleBrightness, puddleTint, puddleFadeDistance, clipMin, clipMax, bodyGlow);
+            if (showBeams)
+                DrawBeamCones(puddleCentre, clipMin, clipMax);
+        }
         if (shieldOn)
-            DrawMirror(m_ShieldMirrorMat, m_ShieldBlocks, shieldCentre, ShieldMirrorNormal(shieldCentre, shieldNormal), shieldBrightness, shieldTint, shieldFadeDistance, clipMin, clipMax);
+            DrawMirror(m_ShieldMirrorMat, m_ShieldBlocks, shieldCentre, ShieldMirrorNormal(shieldCentre, shieldNormal), shieldBrightness, shieldTint, shieldFadeDistance, clipMin, clipMax, 0f);
     }
 
     // The direction the shield "mirrors" along. A real mirror turned 40 degrees away shows a place 80 degrees away, never the
@@ -288,9 +389,9 @@ public class SnakeReflections : MonoBehaviour
     bool UpdatePuddle(bool mirrors, out Vector3 centre)
     {
         float dt = Time.deltaTime;
-        bool wet = flames != null && flames.Extinguished;
+        bool wet = alwaysThere || (flames != null && flames.Extinguished);
         m_WetTime = wet ? m_WetTime + dt : 0f;
-        bool grow = wet && m_WetTime >= puddleDelaySeconds;
+        bool grow = wet && (alwaysThere || m_WetTime >= puddleDelaySeconds);
         m_Amount = Mathf.MoveTowards(m_Amount, grow ? 1f : 0f, dt / (grow ? Mathf.Max(0.1f, puddleGrowSeconds) : 0.5f));
         float size = Mathf.SmoothStep(0f, 1f, m_Amount);
 
@@ -343,7 +444,7 @@ public class SnakeReflections : MonoBehaviour
 
     // Draws the snake's parts again, flipped across the plane (point + normal).
     void DrawMirror(Material material, MaterialPropertyBlock[] blocks, Vector3 planePoint, Vector3 normal,
-                    float brightness, Color tint, float fadeDistance, Vector4 clipMin, Vector4 clipMax)
+                    float brightness, Color tint, float fadeDistance, Vector4 clipMin, Vector4 clipMax, float glow)
     {
         normal.Normalize();
         float d = -Vector3.Dot(normal, planePoint);
@@ -360,14 +461,59 @@ public class SnakeReflections : MonoBehaviour
             var part = m_Parts[i];
             if (part == null || m_PartMeshes[i] == null || !part.enabled || !part.gameObject.activeInHierarchy)
                 continue;
+            if (!NearBox(part.transform.position, clipMin, clipMax))
+                continue;                                  // a part that is hidden outside the room: nothing to draw
             var block = blocks[i];
-            block.SetColor(ColorId, PartColor(i) * tint * (brightness * reflectionBoost));
+            Color colour = PartColor(i);
+            if (m_IsEye[i])
+                colour *= eyeBoost;
+            else
+                colour += new Color(glow, glow, glow, 0f);
+            block.SetColor(ColorId, colour * tint * (brightness * reflectionBoost));
             block.SetVector(PlaneId, plane);
             block.SetVector(ClipMinId, clipMin);
             block.SetVector(ClipMaxId, clipMax);
             block.SetFloat(FadeId, fadeDistance);
             rp.matProps = block;
             Graphics.RenderMesh(rp, m_PartMeshes[i], 0, flip * part.localToWorldMatrix);
+        }
+    }
+
+    static bool NearBox(Vector3 p, Vector4 min, Vector4 max)
+    {
+        const float margin = 1.5f;
+        return p.x > min.x - margin && p.x < max.x + margin && p.y > min.y - margin && p.y < max.y + margin
+            && p.z > min.z - margin && p.z < max.z + margin;
+    }
+
+    // The snake's two beams as thin light cones, mirrored like the body (so the player sees where it is looking).
+    void DrawBeamCones(Vector3 planePoint, Vector4 clipMin, Vector4 clipMax)
+    {
+        var flip = ReflectionMatrix(Vector3.up, -planePoint.y);
+        var plane = new Vector4(0f, 1f, 0f, -planePoint.y);
+        var rp = new RenderParams(m_PuddleMirrorMat);
+        rp.layer = 0;
+        rp.shadowCastingMode = ShadowCastingMode.Off;
+        rp.receiveShadows = false;
+        rp.worldBounds = m_Bounds;
+        for (int i = 0; i < 2; i++)
+        {
+            if (!basilisk.TryGetBeam(i, out Vector3 from, out Vector3 to, out float widthScale))
+                continue;
+            Vector3 d = to - from;
+            float length = d.magnitude;
+            if (length < 0.5f)
+                continue;
+            var block = m_ConeBlocks[i];
+            block.SetColor(ColorId, beamReflectionColor * (puddleBrightness * reflectionBoost * 0.8f));
+            block.SetVector(PlaneId, plane);
+            block.SetVector(ClipMinId, clipMin);
+            block.SetVector(ClipMaxId, clipMax);
+            block.SetFloat(FadeId, puddleFadeDistance);
+            rp.matProps = block;
+            float thin = 0.5f * Mathf.Clamp(widthScale, 0.5f, 1.7f);          // thinner than the real beam: a marker, not a floodlight
+            var trs = Matrix4x4.TRS(from, Quaternion.LookRotation(d / length, Vector3.up), new Vector3(thin, thin, length));
+            Graphics.RenderMesh(rp, m_ConeMesh, 0, flip * trs);
         }
     }
 

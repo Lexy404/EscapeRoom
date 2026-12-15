@@ -12,6 +12,9 @@ using UnityEngine;
 ///   follow the player. Staying in the beam for killSeconds (without a break) petrifies the player.
 /// The head slides out of the walls at different places (slots) and the body follows the head.
 /// The snake keeps out of the player's personal space: it pulls back into its hole instead of passing through them.
+/// Stage 4b: the head is less predictable (random hole, random timing, short peeks), it stretches out into the room towards
+/// the player (never closer than approachDistance, never through the player), the sweep varies and leans towards where the
+/// player was last seen, and the body wriggles. The ending (shield, fire) behaves as before.
 /// </summary>
 public class Basilisk : MonoBehaviour
 {
@@ -86,6 +89,39 @@ public class Basilisk : MonoBehaviour
     [Tooltip("Extra dimming (multiplier) while the player stands in the beam, so it does not blind them.")]
     [Range(0f, 1f)] public float beamBrightnessOnPlayer = 0.6f;
 
+    [Header("Stage 4b - less predictable, more threatening")]
+    [Tooltip("0 = old scene values. Play (or SnakeRoom > Upgrade Room (Stage 4b)) applies the 4b values and sets this to 2.")]
+    public int settingsVersion = 0;
+    [Tooltip("Random: seconds the head stays out (min, max).")]
+    public Vector2 stayRange = new Vector2(5f, 9f);
+    [Tooltip("Random: seconds the head waits hidden between two appearances (min, max).")]
+    public Vector2 waitRange = new Vector2(0.8f, 2.4f);
+    [Tooltip("Random: seconds the head takes to come out (min, max). A short one is a quick, surprising appearance.")]
+    public Vector2 emergeRange = new Vector2(1.8f, 3.2f);
+    [Tooltip("Chance (0..1) that an appearance is only a short peek.")]
+    [Range(0f, 1f)] public float peekChance = 0.2f;
+    [Tooltip("How far (metres) the head may stretch out into the room beyond its normal spot.")]
+    public float reachExtra = 3.5f;
+    [Tooltip("The head turns up to this many degrees towards the player while stretching out.")]
+    public float maxReachYaw = 40f;
+    [Tooltip("While stretching out, the head stays at least this far (metres, measured flat) from the player. Never less than Personal Space.")]
+    public float approachDistance = 2.4f;
+    [Tooltip("Random: seconds between two stretch / pull-back moves (min, max).")]
+    public Vector2 lungeInterval = new Vector2(2.5f, 5f);
+    [Tooltip("Speed (metres per second) of stretching out. Kept slow for VR comfort.")]
+    public float lungeSpeed = 2.4f;
+    [Tooltip("Speed (metres per second) of pulling back.")]
+    public float pullBackSpeed = 3.5f;
+    [Tooltip("How much the body wriggles sideways (metres).")]
+    public float undulation = 0.25f;
+    [Tooltip("Random: seconds of one full sweep (min, max).")]
+    public Vector2 sweepPeriodRange = new Vector2(9f, 13.5f);
+    [Tooltip("Each sweep is shifted left or right by up to this many degrees.")]
+    public float sweepCenterJitter = 25f;
+    [Tooltip("0..1: how strongly the sweep leans towards the place where the player was last seen / cast a spell. It does not follow the player.")]
+    [Range(0f, 1f)] public float huntBias = 0.7f;
+    public float huntFadeSeconds = 10f;
+
     const float MaxHeadSpeed = 5f;
     const float MinAimMoveDegrees = 10f;        // the player must really move the aim (not just stand and look) before the light can lock
     const float ShieldTurnDegreesPerSecond = 120f;
@@ -102,15 +138,53 @@ public class Basilisk : MonoBehaviour
     Color[] m_BaseColors, m_SelfColors;
     Transform m_RevealGlow;
     Light m_RevealLight;
+    // stage 4b
+    Vector3[] m_Raw;                       // the body's real positions (the wriggle is added only to what is drawn)
+    Vector3 m_Mouth, m_Axis;               // where the active hole meets the room, and the hole's direction (into the room)
+    float m_Reach, m_ReachTarget, m_ReachLimit, m_NextReachCheck, m_NextLunge;
+    float m_MoveSec = 3f, m_StayTarget = 7f, m_WaitTarget = 2f;
+    bool m_Peek;
+    int m_PrevSlot = -1;
+    float m_SweepPhase, m_SweepPeriod = 12f, m_PeriodTarget = 12f, m_SweepCenterYaw, m_CenterTarget;
+    float m_HuntT;
+    Vector3 m_HuntPoint;
+    readonly System.Collections.Generic.List<int> m_Candidates = new System.Collections.Generic.List<int>();
+    readonly System.Collections.Generic.List<float> m_Weights = new System.Collections.Generic.List<float>();
+    static readonly RaycastHit[] s_Hits = new RaycastHit[24];
     static readonly Color StoneColor = new Color(0.5f, 0.5f, 0.52f, 1f);
 
     public bool IsAwake => m_Awake;
 
+    /// <summary>For the reflections: where beam 0 / 1 starts and ends right now (false = that beam is off).</summary>
+    public bool TryGetBeam(int index, out Vector3 from, out Vector3 to, out float widthScale)
+    {
+        from = to = Vector3.zero;
+        widthScale = 1f;
+        if (m_Beams == null || index < 0 || index >= m_Beams.Length || m_Beams[index] == null || !m_Beams[index].enabled)
+            return false;
+        from = m_Beams[index].GetPosition(0);
+        to = m_Beams[index].GetPosition(1);
+        widthScale = m_Beams[index].startWidth / 0.2f;
+        return true;
+    }
+
     /// <summary>Can the snake see the player right now? (wand lit, or a spell just gave them away)</summary>
     public bool PlayerVisible => SnakeRoomUtil.LumosOn() || Time.time < m_RevealUntil;
 
+    /// <summary>The stage 4b balance (called by Play when the scene still has the old values, and by the upgrade menu).</summary>
+    public void ApplyStage4bDefaults()
+    {
+        killSeconds = 2.0f;          // was 2.5
+        reflectSeconds = 1.0f;       // the snake's own petrification: was 1.5
+        sweepHalfAngle = 65f;        // was 60
+        settingsVersion = 2;
+    }
+
     void Awake()
     {
+        if (settingsVersion < 2)
+            ApplyStage4bDefaults();
+        m_Raw = new Vector3[segments != null ? segments.Length : 0];
         m_Beams = new[] { MakeBeam("BeamLeft"), MakeBeam("BeamRight") };
         m_ReturnBeams = new[] { MakeBeam("ReturnLeft"), MakeBeam("ReturnRight") };   // light coming back from the shield
         m_Materials = new Material[bodyRenderers.Length];
@@ -152,8 +226,16 @@ public class Basilisk : MonoBehaviour
         m_Phase = 0;
         m_PhaseTimer = 0f;
         m_SweepTime = 0f;
+        m_SweepPhase = 0f;
+        m_SweepPeriod = m_PeriodTarget = Mathf.Max(1f, sweepSeconds);
+        m_SweepCenterYaw = m_CenterTarget = 0f;
+        m_HuntT = 0f;
+        m_Reach = m_ReachTarget = 0f;
+        m_Peek = false;
+        m_MoveSec = moveSeconds;
         m_Staring = false;
         m_Retreating = false;
+        RefreshMouth();
         m_AimPoint = SweepPoint();
         m_AimVelocity = Vector3.zero;
         SnakeRoomSound.Play(head.position, 1f);
@@ -173,8 +255,14 @@ public class Basilisk : MonoBehaviour
         m_AimMoved = false;
         m_RevealUntil = 0f;
         m_Slot = 0;
+        m_PrevSlot = -1;
         m_Phase = 3;
         m_PhaseTimer = 0f;
+        m_Reach = m_ReachTarget = m_ReachLimit = 0f;
+        m_Peek = false;
+        m_HuntT = 0f;
+        m_MoveSec = moveSeconds;
+        m_WaitTarget = waitSeconds;
         SetAllBeams(false);
         if (m_RevealGlow != null)
             m_RevealGlow.gameObject.SetActive(false);
@@ -191,6 +279,13 @@ public class Basilisk : MonoBehaviour
         if (!m_Awake || m_Stone)
             return;
         m_RevealUntil = Time.time + spellRevealSeconds;
+        MarkPlayerSeen();            // the flash tells it roughly where they stand (it does not follow them afterwards)
+    }
+
+    void MarkPlayerSeen()
+    {
+        m_HuntPoint = SnakeRoomUtil.PlayerHead();
+        m_HuntT = huntFadeSeconds;
     }
 
     // Puts the head in a slot's hiding place, with the body laid out straight behind it (outside the room),
@@ -200,7 +295,12 @@ public class Basilisk : MonoBehaviour
         head.position = hidePoints[slot].position;
         head.rotation = Quaternion.LookRotation((ShowPosition(slot) - hidePoints[slot].position).normalized, Vector3.up);
         for (int i = 0; i < segments.Length; i++)
+        {
             segments[i].position = head.position - head.forward * segmentSpacing * (i + 1);
+            if (m_Raw != null && i < m_Raw.Length)
+                m_Raw[i] = segments[i].position;
+        }
+        RefreshMouth();
     }
 
     // ---------------------------------------------------------------- every frame
@@ -212,6 +312,7 @@ public class Basilisk : MonoBehaviour
             return;
         float dt = Time.deltaTime;
 
+        m_HuntT = Mathf.Max(0f, m_HuntT - dt);
         UpdateSlots(dt);
 
         // 1. Where does the snake want to look? Shield first, then fire, then its fixed sweep.
@@ -230,6 +331,7 @@ public class Basilisk : MonoBehaviour
         else
         {
             m_SweepTime += dt;
+            AdvanceSweep(dt);
             desired = SweepPoint();
         }
         m_AimPoint = Vector3.SmoothDamp(m_AimPoint, desired, ref m_AimVelocity, 0.2f, aimSpeed, dt);
@@ -261,6 +363,8 @@ public class Basilisk : MonoBehaviour
         if (inBeam)
         {
             m_Exposure += dt;
+            m_HuntPoint = player;                // remembers where it saw them (the beam itself stays put)
+            m_HuntT = huntFadeSeconds;
             if (!m_Staring && !distracted)
             {
                 m_Staring = true;
@@ -299,16 +403,30 @@ public class Basilisk : MonoBehaviour
     void LateUpdate()
     {
         // The body follows the head, each part keeping a fixed distance from the part in front of it.
-        if (segments == null || head == null)
+        // Parts that are still behind the hole's mouth stay on the hole's line (so the body never bends through a wall).
+        if (segments == null || head == null || m_Raw == null || m_Raw.Length != segments.Length)
             return;
+        RefreshMouth();
         Vector3 previous = head.position;
-        foreach (var segment in segments)
+        Vector3 previousDirection = head.forward;
+        for (int i = 0; i < segments.Length; i++)
         {
-            Vector3 offset = segment.position - previous;
+            Vector3 offset = m_Raw[i] - previous;
             if (offset.sqrMagnitude < 0.0001f)
                 offset = -head.forward * 0.01f;
-            segment.position = previous + offset.normalized * segmentSpacing;
-            previous = segment.position;
+            Vector3 p = previous + offset.normalized * segmentSpacing;
+            float along = Vector3.Dot(p - m_Mouth, m_Axis);
+            if (along < 0f)
+                p = m_Mouth + m_Axis * along;
+            m_Raw[i] = p;
+
+            // the wriggle: only what is drawn is moved, the real chain stays smooth
+            Vector3 toFront = (previous - p);
+            Vector3 side = Vector3.Cross(Vector3.up, toFront.sqrMagnitude > 0.0001f ? toFront.normalized : previousDirection);
+            float amount = undulation * Mathf.Clamp01(along / 3f) * (0.5f + 0.5f * (i / Mathf.Max(1f, segments.Length - 1f)));
+            segments[i].position = p + side.normalized * (Mathf.Sin(Time.time * 2.1f - i * 0.85f) * amount);
+            previousDirection = toFront;
+            previous = p;
         }
     }
 
@@ -326,12 +444,35 @@ public class Basilisk : MonoBehaviour
         flat.y = 0f;
         if (flat.sqrMagnitude < 0.0001f)
             flat = Vector3.forward;
-        float period = Mathf.Max(1f, sweepSeconds);
-        float yaw = Mathf.Sin(m_SweepTime * 2f * Mathf.PI / period) * sweepHalfAngle;
-        Vector3 dir = Quaternion.Euler(0f, yaw, 0f) * flat.normalized;
+        Vector3 baseDir = flat.normalized;
+        // Leans towards the place where the player was last seen (it fades out; it does not follow them live).
+        float hunt = huntBias * Mathf.Clamp01(m_HuntT / Mathf.Max(0.1f, huntFadeSeconds));
+        if (hunt > 0.01f)
+        {
+            Vector3 toHunt = m_HuntPoint - from;
+            toHunt.y = 0f;
+            if (toHunt.sqrMagnitude > 0.25f)
+                baseDir = Vector3.Slerp(baseDir, toHunt.normalized, hunt).normalized;
+        }
+        float yaw = m_SweepCenterYaw + Mathf.Sin(m_SweepPhase) * sweepHalfAngle;
+        Vector3 dir = Quaternion.Euler(0f, yaw, 0f) * baseDir;
         Vector3 point = from + dir * sweepDistance;
         point.y = center.y;
         return point;
+    }
+
+    /// <summary>The sweep keeps its side-to-side shape, but each round has its own speed and is shifted a little.</summary>
+    void AdvanceSweep(float dt)
+    {
+        m_SweepPeriod = Mathf.MoveTowards(m_SweepPeriod, m_PeriodTarget, 1.5f * dt);
+        m_SweepCenterYaw = Mathf.MoveTowards(m_SweepCenterYaw, m_CenterTarget, 10f * dt);
+        m_SweepPhase += dt * 2f * Mathf.PI / Mathf.Max(1f, m_SweepPeriod);
+        if (m_SweepPhase >= 2f * Mathf.PI)
+        {
+            m_SweepPhase -= 2f * Mathf.PI;
+            m_PeriodTarget = Random.Range(Mathf.Min(sweepPeriodRange.x, sweepPeriodRange.y), Mathf.Max(sweepPeriodRange.x, sweepPeriodRange.y));
+            m_CenterTarget = Random.Range(-sweepCenterJitter, sweepCenterJitter);
+        }
     }
 
     // ---------------------------------------------------------------- the glow that shows the player was given away
@@ -446,27 +587,60 @@ public class Basilisk : MonoBehaviour
         return FlatDistanceToPlayer(a + ab * t, player) < personalSpace + 0.5f;
     }
 
+    /// <summary>The tail is sliding through this hole right now (the head then uses another hole).</summary>
+    bool TailBlocksSlot(int slot)
+    {
+        var tailPass = room != null ? room.tailPass : null;
+        return tailPass != null && tailPass.UsesHole(hidePoints[slot].position);
+    }
+
     /// <summary>
-    /// The next hole in turn that the player is not standing in front of. While the fire burns, a hole that can see
-    /// the fire is preferred. In the ending, only the final hole. -1 = no hole is free right now (wait, try again).
+    /// The next hole: chosen at random (never the same one twice in a row), but holes closer to the player are more likely.
+    /// A hole the player stands in front of, or the tail slides through, is skipped. While the fire burns, a hole that can see
+    /// the fire is needed. In the ending, only the final hole. -1 = no hole is free right now (wait, try again).
     /// </summary>
     int NextSlot()
     {
         int count = hidePoints.Length;
         if (ShieldMode)
             return PlayerBlocksSlot(FinalSlot) ? -1 : FinalSlot;
-        if (FireBurns())
-            for (int step = 1; step <= count; step++)
-            {
-                int slot = (m_Slot + step) % count;
-                if (!FireBlockedFrom(slot) && !PlayerBlocksSlot(slot))
-                    return slot;
-            }
-        for (int step = 1; step <= count; step++)
+        bool fire = FireBurns();
+        Vector3 player = SnakeRoomUtil.PlayerHead();
+        for (int pass = 0; pass < 2; pass++)
         {
-            int slot = (m_Slot + step) % count;
-            if (!PlayerBlocksSlot(slot))
-                return slot;
+            m_Candidates.Clear();
+            m_Weights.Clear();
+            for (int slot = 0; slot < count; slot++)
+            {
+                if (pass == 0 && count > 1 && slot == m_Slot)
+                    continue;                                   // not the same hole twice in a row
+                if (PlayerBlocksSlot(slot) || TailBlocksSlot(slot))
+                    continue;
+                if (fire && pass == 0 && FireBlockedFrom(slot))
+                    continue;
+                float weight = 1f;
+                Vector3 flat = showPoints[slot].position - player;
+                flat.y = 0f;
+                if (flat.magnitude < 7f)
+                    weight += 1f;                               // a hole near the player is more likely
+                if (slot == m_PrevSlot)
+                    weight *= 0.5f;                             // and one used a moment ago less likely
+                m_Candidates.Add(slot);
+                m_Weights.Add(weight);
+            }
+            if (m_Candidates.Count == 0)
+                continue;
+            float total = 0f;
+            foreach (float w in m_Weights)
+                total += w;
+            float pick = Random.value * total;
+            for (int k = 0; k < m_Candidates.Count; k++)
+            {
+                pick -= m_Weights[k];
+                if (pick <= 0f)
+                    return m_Candidates[k];
+            }
+            return m_Candidates[m_Candidates.Count - 1];
         }
         return -1;
     }
@@ -479,19 +653,178 @@ public class Basilisk : MonoBehaviour
         m_PhaseTimer = MoveDuration() * (1f - Mathf.Clamp01(outT));
     }
 
-    float MoveDuration() => m_Retreating ? Mathf.Max(0.1f, retreatSeconds) : moveSeconds;
+    float MoveDuration() => m_Retreating ? Mathf.Max(0.1f, retreatSeconds) : m_MoveSec;
 
     void MoveHead(Vector3 target, float dt)
     {
         head.position = Vector3.MoveTowards(head.position, target, MaxHeadSpeed * dt);
     }
 
+    // ---------------------------------------------------------------- stretching out into the room (stage 4b)
+
+    /// <summary>Where the active hole meets the room, and which way the hole points.</summary>
+    void RefreshMouth()
+    {
+        if (hidePoints == null || hidePoints.Length == 0 || m_Slot < 0 || m_Slot >= hidePoints.Length)
+            return;
+        Vector3 a = hidePoints[m_Slot].position, b = ShowPosition(m_Slot);
+        m_Axis = b - a;
+        if (m_Axis.sqrMagnitude < 0.0001f)
+            m_Axis = Vector3.forward;
+        m_Axis.Normalize();
+        Transform rt = room != null ? room.transform : transform;
+        Vector3 half = room != null ? room.roomHalfSize : new Vector3(8.2f, 4f, 8.2f);
+        if (InsideWalls(rt, a, half)) { m_Mouth = a; return; }
+        if (!InsideWalls(rt, b, half)) { m_Mouth = b; return; }
+        float lo = 0f, hi = 1f;
+        for (int i = 0; i < 12; i++)
+        {
+            float mid = (lo + hi) * 0.5f;
+            if (InsideWalls(rt, Vector3.Lerp(a, b, mid), half))
+                hi = mid;
+            else
+                lo = mid;
+        }
+        m_Mouth = Vector3.Lerp(a, b, hi);
+    }
+
+    static bool InsideWalls(Transform rt, Vector3 p, Vector3 half)
+    {
+        Vector3 l = rt.InverseTransformPoint(p);
+        return Mathf.Abs(l.x) <= half.x - 0.2f && Mathf.Abs(l.z) <= half.z - 0.2f;
+    }
+
+    /// <summary>
+    /// Where the head is when it has stretched "reach" metres beyond its normal spot. It leans towards the player's side
+    /// (up to maxReachYaw degrees) and comes down a little towards eye level. reach = 0 is exactly the normal spot.
+    /// </summary>
+    Vector3 ReachPosition(float reach)
+    {
+        Vector3 show = ShowPosition(m_Slot);
+        Vector3 toShow = show - m_Mouth;
+        Vector3 flatAxis = new Vector3(toShow.x, 0f, toShow.z);
+        float baseFlat = flatAxis.magnitude;
+        if (baseFlat < 0.01f)
+        {
+            flatAxis = new Vector3(m_Axis.x, 0f, m_Axis.z);
+            baseFlat = 0f;
+        }
+        if (flatAxis.sqrMagnitude < 0.0001f)
+            return show;
+        flatAxis.Normalize();
+        if (reach <= 0.001f)
+            return show;
+
+        Vector3 player = SnakeRoomUtil.PlayerHead();
+        Vector3 toPlayer = player - m_Mouth;
+        toPlayer.y = 0f;
+        float yaw = toPlayer.sqrMagnitude > 0.01f ? Mathf.Clamp(Vector3.SignedAngle(flatAxis, toPlayer, Vector3.up), -maxReachYaw, maxReachYaw) : 0f;
+        float t = Mathf.Clamp01(reach / Mathf.Max(0.1f, reachExtra));
+        Vector3 dir = Quaternion.AngleAxis(yaw * t, Vector3.up) * flatAxis;
+        Vector3 p = m_Mouth + dir * (baseFlat + reach);
+        p.y = Mathf.Lerp(show.y, Mathf.Max(1.6f, player.y - 0.1f), t * 0.6f);
+        return p;
+    }
+
+    /// <summary>The farthest stretch that is still allowed: far enough from the player, and nothing solid in the way.</summary>
+    float ComputeReachLimit()
+    {
+        for (float r = reachExtra; r > 0.01f; r -= 0.35f)
+            if (ReachOk(ReachPosition(r)))
+                return r;
+        return 0f;
+    }
+
+    bool ReachOk(Vector3 p)
+    {
+        Vector3 player = SnakeRoomUtil.PlayerHead();
+        float minHead = Mathf.Max(approachDistance, personalSpace + 0.5f);
+        if (FlatDistanceToPlayer(p, player) < minHead)
+            return false;                                           // the head never comes closer than this
+        if (FlatDistanceToSegment(player, m_Mouth, p) < personalSpace)
+            return false;                                           // and the body between the hole and the head neither
+        Vector3 from = ShowPosition(m_Slot);
+        Vector3 d = p - from;
+        float length = d.magnitude;
+        if (length > 0.05f && SweepBlocked(from, d / length, length, 0.55f))
+            return false;                                           // a pillar, wall or other solid thing is in the way
+        return true;
+    }
+
+    // A fat ray (the head's width). The player and the tail do not count (the player is handled by the distances above).
+    bool SweepBlocked(Vector3 from, Vector3 dir, float length, float radius)
+    {
+        var root = SnakeRoomUtil.PlayerRoot;
+        int count = Physics.SphereCastNonAlloc(from, radius, dir, s_Hits, length, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            var c = s_Hits[i].collider;
+            if (c == null || (root != null && c.transform.root == root) || TailPass.IsTailCollider(c))
+                continue;
+            if (shield != null && c.transform.IsChildOf(shield.transform))
+                continue;
+            return true;
+        }
+        return false;
+    }
+
+    static float FlatDistanceToSegment(Vector3 point, Vector3 a, Vector3 b)
+    {
+        point.y = a.y = b.y = 0f;
+        Vector3 ab = b - a;
+        float t = ab.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector3.Dot(point - a, ab) / ab.sqrMagnitude) : 0f;
+        return Vector3.Distance(point, a + ab * t);
+    }
+
+    /// <summary>While the head is out: now and then it stretches farther into the room, then draws back a bit (random rhythm).</summary>
+    void UpdateReach(float dt)
+    {
+        if (Time.time >= m_NextReachCheck)
+        {
+            m_NextReachCheck = Time.time + 0.1f;              // the checks are cheap, but 10 times a second is plenty
+            m_ReachLimit = ComputeReachLimit();
+        }
+        if (Time.time >= m_NextLunge)
+        {
+            m_NextLunge = Time.time + Random.Range(Mathf.Min(lungeInterval.x, lungeInterval.y), Mathf.Max(lungeInterval.x, lungeInterval.y));
+            float roll = Random.value;
+            float previousTarget = m_ReachTarget;
+            m_ReachTarget = roll < 0.25f ? 0f : (roll < 0.6f ? reachExtra * Random.Range(0.4f, 0.7f) : reachExtra);
+            if (m_ReachTarget > Mathf.Max(previousTarget, m_Reach) + 0.8f && m_ReachLimit > 0.8f)
+                SnakeRoomSound.Play(head.position, 0.8f);     // a hiss as it stretches out
+        }
+        float target = Mathf.Min(m_ReachTarget, m_ReachLimit);
+        float speed = target > m_Reach ? lungeSpeed : pullBackSpeed;
+        m_Reach = Mathf.MoveTowards(m_Reach, target, speed * dt);
+    }
+
+    /// <summary>The head is fully out: pick how long it stays and when it first stretches.</summary>
+    void BeginStay()
+    {
+        m_Phase = 1;
+        m_PhaseTimer = 0f;
+        m_StayTarget = m_Peek ? Random.Range(0.7f, 1.4f) : Random.Range(Mathf.Min(stayRange.x, stayRange.y), Mathf.Max(stayRange.x, stayRange.y));
+        m_NextLunge = Time.time + Random.Range(0.6f, 1.6f);
+        m_NextReachCheck = 0f;
+        m_ReachTarget = 0f;
+    }
+
     void UpdateSlots(float dt)
     {
         bool shieldMode = ShieldMode;
+        RefreshMouth();
         // The ending only uses the final hole: from any other hole, go back in first (never through a wall).
         if (shieldMode && m_Slot != FinalSlot && (m_Phase == 0 || m_Phase == 1))
-            GoBack(m_Phase == 1 ? 1f : Mathf.Clamp01(m_PhaseTimer / moveSeconds), true);
+            GoBack(m_Phase == 1 ? 1f : Mathf.Clamp01(m_PhaseTimer / Mathf.Max(0.1f, m_MoveSec)), true);
+
+        // How far the head stretches into the room. Not while it stares at the fire, in a short peek, or in the ending.
+        if (m_Phase == 1 && !shieldMode && !m_Peek && !FireBurns())
+            UpdateReach(dt);
+        else
+        {
+            m_ReachTarget = 0f;
+            m_Reach = Mathf.MoveTowards(m_Reach, 0f, pullBackSpeed * dt);
+        }
 
         m_PhaseTimer += dt;
         Vector3 hide = hidePoints[m_Slot].position;
@@ -503,17 +836,18 @@ public class Basilisk : MonoBehaviour
                 bool tooClose = SnakeTooClose();
                 if (shieldMode && tooClose)
                     m_PhaseTimer -= dt;          // the ending waits (it never goes back) until the player steps aside
-                float t = Mathf.Clamp01(m_PhaseTimer / moveSeconds);
+                float t = Mathf.Clamp01(m_PhaseTimer / Mathf.Max(0.1f, m_MoveSec));
                 MoveHead(Vector3.Lerp(hide, show, Mathf.SmoothStep(0f, 1f, t)), dt);
                 if (!shieldMode && tooClose)
                     GoBack(t, true);             // the player is in the way: pull back and come out somewhere else
                 else if (!shieldMode && FireBlockedFrom(m_Slot))
                     GoBack(t, false);            // the fire was lit and this hole can't see it: try another hole
-                else if (t >= 1f) { m_Phase = 1; m_PhaseTimer = 0f; }
+                else if (t >= 1f)
+                    BeginStay();
                 break;
             }
             case 1:
-                MoveHead(show, dt);
+                MoveHead(ReachPosition(m_Reach), dt);
                 if (shieldMode)
                 {
                     m_PhaseTimer = 0f;           // stays out for the ending
@@ -525,19 +859,26 @@ public class Basilisk : MonoBehaviour
                     if (FireBlockedFrom(m_Slot)) { GoBack(1f, false); break; }   // can't see it from here
                     m_PhaseTimer = 0f;                                         // stays out, staring at the fire
                 }
-                if (m_PhaseTimer >= staySeconds)
+                if (m_PhaseTimer >= m_StayTarget)
                     GoBack(1f, false);
                 break;
             case 2:
             {
                 float t = Mathf.Clamp01(m_PhaseTimer / MoveDuration());
-                MoveHead(Vector3.Lerp(show, hide, Mathf.SmoothStep(0f, 1f, t)), dt);
-                if (t >= 1f) { m_Phase = 3; m_PhaseTimer = 0f; m_Retreating = false; }
+                MoveHead(Vector3.Lerp(ReachPosition(m_Reach), hide, Mathf.SmoothStep(0f, 1f, t)), dt);
+                if (t >= 1f)
+                {
+                    m_Phase = 3;
+                    m_PhaseTimer = 0f;
+                    m_Retreating = false;
+                    m_Reach = m_ReachTarget = 0f;
+                    m_WaitTarget = Random.Range(Mathf.Min(waitRange.x, waitRange.y), Mathf.Max(waitRange.x, waitRange.y));
+                }
                 break;
             }
             default:
                 head.position = hide;
-                if (m_PhaseTimer >= (shieldMode ? 0.5f : waitSeconds))
+                if (m_PhaseTimer >= (shieldMode ? 0.5f : m_WaitTarget))
                 {
                     int next = NextSlot();
                     if (next < 0)
@@ -545,11 +886,16 @@ public class Basilisk : MonoBehaviour
                         m_PhaseTimer = 0f;       // the player blocks every hole: stay hidden and try again
                         break;
                     }
+                    m_PrevSlot = m_Slot;
                     m_Slot = next;
                     PlaceHeadInHole(m_Slot);
                     m_AimPoint = SweepPoint();   // the beams are off inside the hole, so this jump is not seen
                     m_AimVelocity = Vector3.zero;
                     m_Staring = false;
+                    m_Peek = !shieldMode && Random.value < peekChance;
+                    m_MoveSec = shieldMode ? moveSeconds
+                        : (m_Peek ? Random.Range(1.2f, 1.8f)
+                                  : Random.Range(Mathf.Min(emergeRange.x, emergeRange.y), Mathf.Max(emergeRange.x, emergeRange.y)));
                     m_Phase = 0;
                     m_PhaseTimer = 0f;
                     SnakeRoomSound.Play(hidePoints[m_Slot].position, 0.9f);
@@ -658,6 +1004,8 @@ public class Basilisk : MonoBehaviour
         foreach (var h in Physics.RaycastAll(from, dir, maxDistance, ~0, QueryTriggerInteraction.Ignore))
         {
             if (root != null && h.transform.root == root)
+                continue;
+            if (TailPass.IsTailCollider(h.collider))
                 continue;
             if (h.transform.IsChildOf(shield.transform))
                 continue;

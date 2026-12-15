@@ -62,6 +62,8 @@ public static class SnakeRoomUtil
         {
             if (root != null && hit.transform.root == root)
                 continue;
+            if (TailPass.IsTailCollider(hit.collider))
+                continue;                       // the tail is solid for the player, but beams and spells go through it
             if (!found || hit.distance < best.distance)
             {
                 best = hit;

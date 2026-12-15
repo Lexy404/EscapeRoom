@@ -90,6 +90,9 @@ public static class SnakeRoomBuilder
         Prim(PrimitiveType.Cube, "Hole_Back", root, new Vector3(0, 3, 7.9f), new Vector3(2.2f, 2.2f, 0.1f), black, false);
         Prim(PrimitiveType.Cube, "Hole_Left", root, new Vector3(-7.9f, 2.5f, 6), new Vector3(0.1f, 2, 2.2f), black, false);
         Prim(PrimitiveType.Cube, "Hole_Right", root, new Vector3(7.9f, 2.5f, 7), new Vector3(0.1f, 2, 2.2f), black, false);
+        // stage 4b: two more holes, so the head does not seem tied to three places (one behind the start, one on the right wall)
+        Prim(PrimitiveType.Cube, "Hole_FrontLeft", root, new Vector3(-5.5f, 2.6f, -7.9f), new Vector3(2.2f, 2.2f, 0.1f), black, false);
+        Prim(PrimitiveType.Cube, "Hole_RightFront", root, new Vector3(7.9f, 2.6f, 0.9f), new Vector3(0.1f, 2.2f, 2.2f), black, false);
 
         // the exit gate (it slides up into the wall above)
         var gate = Prim(PrimitiveType.Cube, "Gate", root, new Vector3(8.0f, 1.5f, 4), new Vector3(0.3f, 3, 3), silver);
@@ -187,11 +190,13 @@ public static class SnakeRoomBuilder
 
         // slots: where the head waits (hide) and where it comes out (show)
         var points = Empty("SnakePoints", root, Vector3.zero);
-        Vector3[] hide = { new Vector3(0, 3, 10.5f), new Vector3(-10.5f, 2.5f, 6), new Vector3(10.5f, 2.5f, 7) };
-        Vector3[] show = { new Vector3(0, 3, 6.4f), new Vector3(-6.3f, 2.5f, 6), new Vector3(6.3f, 2.5f, 7) };
-        var hidePoints = new Transform[3];
-        var showPoints = new Transform[3];
-        for (int i = 0; i < 3; i++)
+        Vector3[] hide = { new Vector3(0, 3, 10.5f), new Vector3(-10.5f, 2.5f, 6), new Vector3(10.5f, 2.5f, 7),
+                           new Vector3(-5.5f, 2.6f, -10.5f), new Vector3(10.5f, 2.6f, 0.9f) };
+        Vector3[] show = { new Vector3(0, 3, 6.4f), new Vector3(-6.3f, 2.5f, 6), new Vector3(6.3f, 2.5f, 7),
+                           new Vector3(-5.5f, 2.6f, -5.9f), new Vector3(6.3f, 2.6f, 0.9f) };
+        var hidePoints = new Transform[hide.Length];
+        var showPoints = new Transform[hide.Length];
+        for (int i = 0; i < hide.Length; i++)
         {
             hidePoints[i] = Empty("Hide_" + (i + 1), points, hide[i]);
             showPoints[i] = Empty("Show_" + (i + 1), points, show[i]);
