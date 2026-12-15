@@ -46,10 +46,18 @@ If there are serpents but no door, `EscapeRoom_models.zip` is not unpacked.
 
 ## Our own content
 
-- `Assets/Prefabs/Dungeon/`: rooms, props and puzzle prefabs.
-- `Assets/Materials/Dungeon/`: materials. They all use `EscapeRoom/DungeonStone`,
-  so the props are lit by the wand (Lumos). The dungeon has no other lights.
-- `Assets/Scripts/`: gameplay components.
+| Folder | What is inside |
+|---|---|
+| `Assets/Scenes/` | `EscapeRoom_Main`, the only scene of the game |
+| `Assets/Prefabs/Dungeon/` | Rooms, with `Props/` (furniture, decoration) and `Puzzle/` (doors, crystals, the spell book) |
+| `Assets/Materials/Dungeon/` | Walls, floor and ceiling at the top; the rest by object: `Door`, `Book`, `Crystal`, `Plants`, `Props`, `Chute`... They all use our own shaders, so the props are lit by the wand (Lumos). The dungeon has no other lights. |
+| `Assets/Art/` | Textures and meshes: `Dungeon`, `Forest`, `Hands`, `Slides` |
+| `Assets/Audio/` | `Music`, `Dungeon`, `Nature` |
+| `Assets/Scripts/` | Gameplay code: `Intro`, `Dungeon`, `Wand`, `Player`, `UI`; `Editor` holds our own tools |
+| `Assets/Samples/`, `Assets/VRTemplateAssets/` | Only the parts of the Unity samples that the player rig uses |
+
+Put new content into the same folders. Some props (shelves, jars, books, table) are not placed anywhere yet: they are there for the next rooms.
+Move and rename assets only inside Unity, otherwise the references break.
 
 ## Working with Claude Code
 

@@ -75,13 +75,8 @@ crashlytics-build.properties
 # Local Claude Code / Unity MCP config
 /.mcp.json
 
-# Unused hand sources and the reference photo (kept on disk, not in git)
-/[Aa]ssets/first_person_hands_rigged.glb
-/[Aa]ssets/first_person_hands_rigged.glb.meta
-/[Aa]ssets/first-person-hands-rigged_fbx.zip
-/[Aa]ssets/first-person-hands-rigged_fbx.zip.meta
-/[Aa]ssets/hand_example.jpg
-/[Aa]ssets/hand_example.jpg.meta
+# Source files we keep but do not use in the game: hand models, the reference photo, the original gate sound
+/Archive/
 
 # Unity Asset Store packs: license forbids redistribution (public repo)
 /[Aa]ssets/StylizedMagicPotion/
@@ -100,5 +95,3 @@ crashlytics-build.properties
 /[Aa]ssets/Art/Dungeon/Models/
 /[Aa]ssets/Art/Dungeon/Models.meta
 /[Aa]ssets/Art/Dungeon/Meshes/BasementDoor_Leaf_*
-# Untouched sound download; the game uses SFX_GateSwing / SFX_GateSlam made from it
-/[Aa]ssets/Audio/Dungeon/heavy_gate_opening.mp3*
