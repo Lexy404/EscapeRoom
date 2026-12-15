@@ -13,6 +13,27 @@ public static class SnakeRoomUtil
         }
     }
 
+    /// <summary>
+    /// Shows a timed message in the HUD (it disappears by itself). The HUD lays Hebrew out right-to-left, which also flips
+    /// English words ("Leviosa" would read "asoiveL"). So each English word is written backwards here, and the HUD flips it
+    /// back to the right order. Local to this room: the shared HUD is not touched.
+    /// </summary>
+    public static void Say(string text, float seconds)
+    {
+        if (GameHUD.Instance != null)
+            GameHUD.Instance.ShowMessage(FixEnglishInHebrew(text), seconds);
+    }
+
+    public static string FixEnglishInHebrew(string text)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(text, "[A-Za-z0-9]+", m =>
+        {
+            var chars = m.Value.ToCharArray();
+            System.Array.Reverse(chars);
+            return new string(chars);
+        });
+    }
+
     /// <summary>Where the player's head is.</summary>
     public static Vector3 PlayerHead()
     {
@@ -92,7 +113,7 @@ public static class SnakeRoomUtil
     }
 
     const float MaxSpellDistance = 30f;
-    const float AimForgivenessDegrees = 15f;   // the wand may point this far off the target and still hit it
+    const float AimForgivenessDegrees = 15f;   // a spell may be cast this far off the target and still hit it (not the shield aiming)
 
     /// <summary>
     /// What the spell hits: first an exact ray; if that misses every target, the target closest to the aim line

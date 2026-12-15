@@ -15,12 +15,18 @@ public class ShieldTarget : SpellTarget
     public float flySeconds = 2f;
     [Tooltip("Seconds between reminders (while the shield stands but is not yet in aiming mode).")]
     public float hintEverySeconds = 12f;
+    [Tooltip("How long a reminder / instruction stays on screen (seconds). They go away by themselves.")]
+    public float messageSeconds = 6f;
+    [Tooltip("The shield lands turned this many degrees away from the right direction, so the player has to aim it.")]
+    public float startYawOffset = 40f;
+    [Tooltip("Size of the blue glow, as a fraction of the size it has in the scene (smaller = it hides less of the shield).")]
+    public float glowSizeFactor = 0.35f;
 
     Vector3 m_HomePosition;
     Quaternion m_HomeRotation;
     bool m_Flying;
     Vector3 m_GlowScale = Vector3.one;
-    float m_NextHint;
+    float m_NextHint, m_MessageShownAt = -100f;
 
     public bool IsPlaced { get; private set; }
 
@@ -32,7 +38,10 @@ public class ShieldTarget : SpellTarget
         m_HomePosition = transform.position;
         m_HomeRotation = transform.rotation;
         if (glow != null)
-            m_GlowScale = glow.transform.localScale;
+        {
+            m_GlowScale = glow.transform.localScale * glowSizeFactor;
+            glow.transform.localScale = m_GlowScale;
+        }
     }
 
     void Update()
@@ -41,14 +50,24 @@ public class ShieldTarget : SpellTarget
         if (IsPlaced && !IsAiming && Time.time >= m_NextHint)
         {
             m_NextHint = Time.time + hintEverySeconds;
-            Say("המגן במקום! הטילו שוב Leviosa על המגן ואז כוונו את המבט אל עיני הנחש");
+            // Only when nothing else is on screen, so reminders never pile up.
+            if (GameHUD.Instance == null || !GameHUD.Instance.IsShowingMessage)
+                Say("המגן במקום! הטילו שוב Leviosa על המגן ואז כוונו את המבט אל עיני הנחש");
         }
     }
 
-    static void Say(string text)
+    void Say(string text)
     {
-        if (GameHUD.Instance != null)
-            GameHUD.Instance.ShowMessage(text);
+        m_MessageShownAt = Time.time;
+        SnakeRoomUtil.Say(text, messageSeconds);       // a timed message: it disappears by itself
+    }
+
+    /// <summary>Closes our own message if it is still on screen (not someone else's).</summary>
+    public void HideMessage()
+    {
+        if (GameHUD.Instance != null && GameHUD.Instance.IsShowingMessage && Time.time - m_MessageShownAt < messageSeconds + 1f)
+            GameHUD.Instance.DismissMessage();
+        m_MessageShownAt = -100f;
     }
 
     public override void OnSpell(string spellId)
@@ -60,7 +79,8 @@ public class ShieldTarget : SpellTarget
             if (!IsAiming)
             {
                 IsAiming = true;
-                Say("כוונו את המבט אל עיני הנחש. הקרן המוחזרת תיצבע בזהב כשתפגעו, והחזיקו. אתם מוגנים בזמן הכיוון.");
+                HideMessage();                  // the reminder goes away; no more reminders after this
+                Say("הזיזו את המבט וכוונו אל עיני הנחש. הקרן תיצבע בזהב כשתפגעו, והחזיקו. אתם מוגנים בזמן הכיוון.");
             }
             return;
         }
@@ -68,6 +88,9 @@ public class ShieldTarget : SpellTarget
             return;                       // still burning: nothing happens
         StartCoroutine(Fly());
     }
+
+    // The shield lands crooked (the right direction is placePoint's rotation).
+    Quaternion LandingRotation => Quaternion.AngleAxis(startYawOffset, Vector3.up) * placePoint.rotation;
 
     IEnumerator Fly()
     {
@@ -78,10 +101,10 @@ public class ShieldTarget : SpellTarget
         {
             float k = Mathf.SmoothStep(0f, 1f, t / flySeconds);
             transform.position = Vector3.Lerp(startPosition, placePoint.position, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 0.6f;
-            transform.rotation = Quaternion.Slerp(startRotation, placePoint.rotation, k);
+            transform.rotation = Quaternion.Slerp(startRotation, LandingRotation, k);
             yield return null;
         }
-        transform.SetPositionAndRotation(placePoint.position, placePoint.rotation);
+        transform.SetPositionAndRotation(placePoint.position, LandingRotation);
         m_Flying = false;
         IsPlaced = true;
         glow.SetActive(true);
@@ -94,14 +117,13 @@ public class ShieldTarget : SpellTarget
     {
         if (!IsPlaced || m_Flying)
             return;
-        Vector3 normal = toEye + outDirection;
-        if (normal.sqrMagnitude > 0.0001f)
+        if (outDirection.sqrMagnitude > 0.0001f)
         {
-            Quaternion target = Quaternion.FromToRotation(toEye, normal.normalized) * placePoint.rotation;
+            Quaternion target = Quaternion.FromToRotation(toEye, outDirection) * placePoint.rotation;     // turns by the full angle: what you see is how far off the light is
             transform.rotation = Quaternion.Slerp(transform.rotation, target, 1f - Mathf.Exp(-8f * Time.deltaTime));
         }
         if (glow != null)
-            glow.transform.localScale = m_GlowScale * (1f + 0.8f * Mathf.Clamp01(progress));
+            glow.transform.localScale = m_GlowScale * (1f + 0.5f * Mathf.Clamp01(progress));
     }
 
     public void ResetState()
@@ -113,6 +135,8 @@ public class ShieldTarget : SpellTarget
         transform.SetPositionAndRotation(m_HomePosition, m_HomeRotation);
         if (glow != null)
             glow.transform.localScale = m_GlowScale;
-        glow.SetActive(false);
+        if (glow != null)
+            glow.SetActive(false);
+        m_MessageShownAt = -100f;
     }
 }

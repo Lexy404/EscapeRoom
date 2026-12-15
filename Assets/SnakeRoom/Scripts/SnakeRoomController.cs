@@ -188,6 +188,7 @@ public class SnakeRoomController : MonoBehaviour
     {
         m_GateRoutine = StartCoroutine(OpenGate());
         book.gameObject.SetActive(true);
+        shield.HideMessage();             // the aiming instruction goes away now that the snake is stone
     }
 
     // ---------------------------------------------------------------- routines

@@ -74,15 +74,18 @@ public class Basilisk : MonoBehaviour
     [Header("Active ending (aiming the shield)")]
     [Tooltip("After the shield stands and Leviosa switches on aiming: this many seconds of aiming at the eyes, in a row, turn the snake to stone.")]
     public float reflectSeconds = 1.5f;
-    [Tooltip("How far (degrees) the aim may be from the snake's eyes and still count as a hit.")]
-    public float aimForgivenessDegrees = 20f;
+    [Tooltip("How far (degrees) the aim, and the turned shield, may be from the snake's eyes and still count as a hit.")]
+    public float aimToleranceDegrees = 12f;
     public Color lockColor = new Color(1f, 0.85f, 0.3f);
 
-    const float MaxHeadSpeed = 5f;       // metres per second: no sudden jumps of the head
+    const float MaxHeadSpeed = 5f;
+    const float MinAimMoveDegrees = 10f;        // the player must really move the aim (not just stand and look) before the light can lock
+    const float ShieldTurnDegreesPerSecond = 120f;
+    const float ReturnBeamLength = 6f;       // metres per second: no sudden jumps of the head
 
     bool m_Awake, m_Stone, m_Staring, m_Retreating;
-    bool m_WasLocked;
-    Vector3 m_FreeDir;
+    bool m_WasLocked, m_AimInit, m_AimMoved;
+    Vector3 m_FreeDir, m_OutDir, m_AimStartDir;
     float m_Exposure, m_ReflectTimer, m_PhaseTimer, m_SweepTime, m_StareRelease, m_RevealUntil;
     int m_Slot, m_Phase;          // phase: 0 coming out, 1 staying, 2 going back, 3 waiting
     Vector3 m_AimPoint, m_AimVelocity, m_StarePoint;
@@ -158,6 +161,8 @@ public class Basilisk : MonoBehaviour
         m_Exposure = 0f;
         m_ReflectTimer = 0f;
         m_WasLocked = false;
+        m_AimInit = false;
+        m_AimMoved = false;
         m_RevealUntil = 0f;
         m_Slot = 0;
         m_Phase = 3;
@@ -568,7 +573,7 @@ public class Basilisk : MonoBehaviour
 
     /// <summary>
     /// The active ending. The shield stands; a second Leviosa switched on aiming. The light bounces from the shield towards
-    /// where the player aims (wand, or the view on a PC). If that is within aimForgivenessDegrees of the snake's eyes, the
+    /// where the player aims (wand, or the view on a PC). If that is within aimToleranceDegrees of the snake's eyes, the
     /// light snaps to the eyes (gold); after reflectSeconds in a row the snake turns to stone. The player is never in danger here.
     /// </summary>
     void UpdateAiming(Vector3 eye, bool onShield, float dt)
@@ -577,22 +582,36 @@ public class Basilisk : MonoBehaviour
         bool locked = false;
         Vector3 shieldPos = shield.transform.position;
         Vector3 toEye = (eye - shieldPos).normalized;
-        Vector3 outDir = toEye;
+        if (!shield.IsAiming)
+            m_AimInit = false;
         if (aiming)
         {
             SnakeRoomUtil.GetAim(out var origin, out var aimDir);
+            if (!m_AimInit)
+            {
+                // Aiming just started: the shield stands crooked, so the light goes away from the eyes until the player aims.
+                m_AimInit = true;
+                m_AimMoved = false;
+                m_AimStartDir = aimDir;
+                m_OutDir = Quaternion.AngleAxis(shield.startYawOffset, Vector3.up) * toEye;
+                m_FreeDir = m_OutDir;
+            }
+            if (Vector3.Angle(aimDir, m_AimStartDir) >= MinAimMoveDegrees)
+                m_AimMoved = true;
+
             float angle = Vector3.Angle(aimDir, eye - origin);          // how far the aim is from the eyes
-            locked = onShield && angle <= aimForgivenessDegrees;
-            // Where the free (not locked) light goes: to the spot the player is pointing at.
+            bool onEyes = onShield && angle <= aimToleranceDegrees && !EyeHidden(eye, origin);
+            // Where the free (not locked) light goes: to the spot the player is pointing at (pointing at the shield itself changes nothing).
             float reach = SnakeRoomUtil.FirstHit(origin, aimDir, 12f, out var hit) ? hit.distance : 12f;
-            Vector3 point = origin + aimDir * reach;
-            Vector3 free = point - shieldPos;
-            if (free.sqrMagnitude > 0.01f)
+            Vector3 free = origin + aimDir * reach - shieldPos;
+            if (free.magnitude > 1.2f)
                 m_FreeDir = free.normalized;
-            if (m_FreeDir == Vector3.zero)
-                m_FreeDir = toEye;
-            outDir = locked ? toEye : m_FreeDir;
+            // The shield turns (it is not instant), so the player must hold the aim until it has turned to the eyes.
+            Vector3 target = onEyes ? toEye : m_FreeDir;
+            m_OutDir = Vector3.RotateTowards(m_OutDir, target, ShieldTurnDegreesPerSecond * Mathf.Deg2Rad * dt, 0f);
+            locked = onEyes && m_AimMoved && Vector3.Angle(m_OutDir, toEye) <= aimToleranceDegrees;
         }
+        Vector3 outDir = aiming ? (locked ? toEye : m_OutDir) : toEye;
 
         m_ReflectTimer = locked ? m_ReflectTimer + dt : Mathf.Max(0f, m_ReflectTimer - dt * 2f);
         float progress = m_ReflectTimer / Mathf.Max(0.1f, reflectSeconds);
@@ -608,18 +627,53 @@ public class Basilisk : MonoBehaviour
             BecomeStone();
     }
 
-    // Light flows back from the shield: thick and gold into the eyes when locked, a thin pale beam where the player aims otherwise.
+    /// <summary>Is something solid (a pillar, a wall) between the snake's eyes and where the player aims from?
+    /// (Cast from the eye, so the snake's own head is not in the way. The shield and the player do not count.)</summary>
+    bool EyeHidden(Vector3 eye, Vector3 origin)
+    {
+        Vector3 d = origin - eye;
+        return FirstBlock(eye, d.normalized, d.magnitude - 0.1f, out _);
+    }
+
+    /// <summary>The first solid thing on a ray, ignoring the player and the shield.</summary>
+    bool FirstBlock(Vector3 from, Vector3 dir, float maxDistance, out float distance)
+    {
+        distance = maxDistance;
+        if (maxDistance <= 0f)
+            return false;
+        var root = SnakeRoomUtil.PlayerRoot;
+        bool found = false;
+        foreach (var h in Physics.RaycastAll(from, dir, maxDistance, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (root != null && h.transform.root == root)
+                continue;
+            if (h.transform.IsChildOf(shield.transform))
+                continue;
+            if (h.distance < distance)
+            {
+                distance = h.distance;
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    // Light flows back from the shield: a thin gold line into the eyes when locked, a thinner pale one where the player aims otherwise.
+    // The pale one stops at the first pillar or wall.
     void DrawReturnBeams(bool on, bool locked, Vector3 outDir, Vector3 shieldPos)
     {
+        float length = ReturnBeamLength;
+        if (!locked && on)
+            FirstBlock(shieldPos + outDir * 0.3f, outDir, ReturnBeamLength, out length);
         for (int i = 0; i < m_ReturnBeams.Length; i++)
         {
             var eye = i == 0 ? eyeLeft : eyeRight;
             var beam = m_ReturnBeams[i];
-            beam.startWidth = locked ? 0.9f : 0.25f;
-            beam.endWidth = locked ? 0.15f : 0.5f;
+            beam.startWidth = locked ? 0.07f : 0.03f;
+            beam.endWidth = 0.04f;
             beam.startColor = beam.endColor = locked ? lockColor : new Color(0.75f, 0.8f, 0.9f);
             beam.SetPosition(0, shieldPos);
-            beam.SetPosition(1, locked ? eye.position : shieldPos + outDir * 6f);
+            beam.SetPosition(1, locked ? eye.position : shieldPos + outDir * (length + 0.3f));
             beam.enabled = on;
         }
     }
