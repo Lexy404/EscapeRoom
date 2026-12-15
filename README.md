@@ -1,0 +1,63 @@
+# EscapeRoom
+
+A VR escape room for Meta Quest 2 (Unity 6000.6, URP, OpenXR, XR Interaction Toolkit).
+
+## Before you open the project: import the Asset Store packs
+
+Some models come from free Unity Asset Store packs. Their license does not allow
+redistribution, so they are **not in this repository** (see `.gitignore`).
+Without them the dungeon's cupboard and potions show up empty or missing.
+Each of you has to add them once, from your own Unity account:
+
+1. In Unity open **Window → Package Manager → My Assets** (sign in with your Unity ID).
+   If a pack is not in *My Assets* yet, open its Asset Store page and click **Add to My Assets** (free).
+2. Download and **Import** each pack below.
+3. **Keep the default folder.** Do not rename or move the imported folders: our prefabs
+   find the models by the asset IDs Unity stores next to them, and those stay the same
+   only if the pack is imported as is.
+
+| Pack on the Asset Store | Folder it creates | What we use from it |
+|---|---|---|
+| **Stylized Magic Potion** | `Assets/StylizedMagicPotion/` | Models + the 2K albedo and emissive textures (potions on the shelves) |
+| **Alchemy Lab Props** (from the *Multistory Dungeons* series) | `Assets/Multistory Dungeons 2/` | Furniture and alchemy props (the cupboard in room 1) |
+| **Magic Energy Seamless Textures Free Pack** (G-spot Lab) | `Assets/G-spot_Lab/` | The slime in the cauldron (room 1), spell effects in later rooms |
+
+**Alchemy Lab Props** downloads as a folder with four `.unitypackage` files.
+Import **only** `AlchemyLabProps_URP_2019.4.unitypackage` (double-click it, or
+*Assets → Import Package → Custom Package*), then delete the four files: they are no longer needed.
+
+Everything else in the import dialogs (demo scenes, 4K textures) is optional:
+we do not use it, and it is safe to leave it out.
+
+### Then add our downloaded models
+
+The door, the sorcerer's desk and the skull with candles are free CGTrader models. Their license
+lets us use them in the game but not publish the files, so they are not in the repository either.
+Ask Aleksandr for `EscapeRoom_models.zip`, close Unity and unzip it into the project folder
+(the one that contains `Assets/`). Keep the `.meta` files: the prefabs find the models by them.
+
+### Check that it worked
+
+Open `Assets/Prefabs/Dungeon/Props/Cupboard_WithPotions.prefab`: you should see a
+wooden cupboard with glowing potions on three shelves. If it is empty or pink,
+a pack is missing or was imported into another folder.
+Then open `Assets/Prefabs/Dungeon/Puzzle/SerpentDoor.prefab`: two iron door leaves, each with a serpent.
+If there are serpents but no door, `EscapeRoom_models.zip` is not unpacked.
+
+## Our own content
+
+- `Assets/Prefabs/Dungeon/`: rooms, props and puzzle prefabs.
+- `Assets/Materials/Dungeon/`: materials. They all use `EscapeRoom/DungeonStone`,
+  so the props are lit by the wand (Lumos). The dungeon has no other lights.
+- `Assets/Scripts/`: gameplay components.
+
+## Working with Claude Code
+
+To connect Claude Code in VS Code to the Unity Editor (MCP for Unity), follow [Docs/MCP_Setup.md](Docs/MCP_Setup.md).
+
+## Credits
+
+- *Sorcerer's desk* by **mariecoppieters**, CGTrader.
+- Whisper sound (`Assets/Audio/Dungeon/SFX_DoorWhisper.wav`, trimmed) by **u_5hx6qi66bg**, Pixabay.
+- Door opening sound (`SFX_GateSwing.wav`, `SFX_GateSlam.wav`, edited): Pixabay.
+- *First Person hands rigged* by **DavidFischer**, Sketchfab, CC BY 4.0.

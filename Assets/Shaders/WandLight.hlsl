@@ -9,6 +9,17 @@ float4 _WandLight;
 half4 _WandLightColor;
 float4 _WandBeam;
 
+// The light of a room (candles), set globally by RoomLighting.cs: it shines from a line between two points, so one
+// cheap light fills a whole corridor. _RoomLightA.xyz, _RoomLightB.xyz = the ends, _RoomLightA.w = range (0 = off).
+// C-D is a second line for a side passage; it lights only the front side of _RoomLightPlane (xyz = normal, w =
+// distance), so it does not shine through the wall of the room next to it.
+float4 _RoomLightA;
+float4 _RoomLightB;
+float4 _RoomLightC;
+float4 _RoomLightD;
+float4 _RoomLightPlane;
+half4 _RoomLightColor;
+
 #define WAND_BEAM_COS_OUTER 0.94  // ~20 degrees off the axis: dark
 #define WAND_BEAM_COS_INNER 0.985 // ~10 degrees: full brightness
 
@@ -37,7 +48,60 @@ half WandBeam(float3 positionWS, float dist2)
     return cone * window * window / (1.0 + dist2 * 0.012);
 }
 
-// Light from the wand on a surface: falloff with distance, wrapped diffuse (foliage is thin).
+// Way from a point to the nearest point of a light line a-b.
+float3 ToLine(float3 positionWS, float3 a, float3 b)
+{
+    float3 ab = b - a;
+    float3 ap = positionWS - a;
+    return ab * saturate(dot(ap, ab) / max(dot(ab, ab), 1e-4)) - ap;
+}
+
+half RoomFalloff(float dist2)
+{
+    float r = dist2 / (_RoomLightA.w * _RoomLightA.w);
+    float window = saturate(1.0 - r * r);
+    return (half)(window * window / (1.0 + dist2 * 0.3));
+}
+
+bool InSidePassage(float3 positionWS)
+{
+    return _RoomLightC.w > 0.0 && dot(positionWS, _RoomLightPlane.xyz) > _RoomLightPlane.w;
+}
+
+half RoomLineLight(float3 positionWS, half3 normalWS, float3 a, float3 b)
+{
+    float3 toLight = ToLine(positionWS, a, b);
+    float dist2 = dot(toLight, toLight);
+    half ndl = saturate(dot(normalWS, toLight * rsqrt(max(dist2, 1e-4))) * 0.85 + 0.15);
+    return RoomFalloff(dist2) * ndl;
+}
+
+// The stronger of the two lines counts, not their sum: no bright spot where they meet.
+half3 RoomLight(float3 positionWS, half3 normalWS)
+{
+    if (_RoomLightA.w <= 0.0)
+        return 0;
+    half light = RoomLineLight(positionWS, normalWS, _RoomLightA.xyz, _RoomLightB.xyz);
+    if (InSidePassage(positionWS))
+        light = max(light, RoomLineLight(positionWS, normalWS, _RoomLightC.xyz, _RoomLightD.xyz));
+    return _RoomLightColor.rgb * light;
+}
+
+half3 RoomLightVolume(float3 positionWS)
+{
+    if (_RoomLightA.w <= 0.0)
+        return 0;
+    float3 toLight = ToLine(positionWS, _RoomLightA.xyz, _RoomLightB.xyz);
+    half light = RoomFalloff(dot(toLight, toLight));
+    if (InSidePassage(positionWS))
+    {
+        toLight = ToLine(positionWS, _RoomLightC.xyz, _RoomLightD.xyz);
+        light = max(light, RoomFalloff(dot(toLight, toLight)));
+    }
+    return _RoomLightColor.rgb * light;
+}
+
+// Light from the wand (and the room's candles) on a surface: falloff with distance, wrapped diffuse (foliage is thin).
 // beam = how strongly the beam hits this point (for letting it cut through the fog).
 half3 WandLight(float3 positionWS, half3 normalWS, out half falloff, out half beam)
 {
@@ -47,7 +111,7 @@ half3 WandLight(float3 positionWS, half3 normalWS, out half falloff, out half be
     half atten = falloff / (1.0 + dist2 * 0.3) + beam;
     float3 toLight = _WandLight.xyz - positionWS;
     half ndl = saturate(dot(normalWS, toLight * rsqrt(max(dist2, 1e-4))) * 0.7 + 0.3);
-    return _WandLightColor.rgb * atten * ndl;
+    return _WandLightColor.rgb * atten * ndl + RoomLight(positionWS, normalWS);
 }
 
 // Light from the wand in the air (mist): no surface direction.
@@ -55,7 +119,7 @@ half3 WandLightVolume(float3 positionWS)
 {
     float dist2;
     half falloff = WandFalloff(positionWS, dist2);
-    return _WandLightColor.rgb * (falloff / (1.0 + dist2 * 0.3) + WandBeam(positionWS, dist2) * 0.35);
+    return _WandLightColor.rgb * (falloff / (1.0 + dist2 * 0.3) + WandBeam(positionWS, dist2) * 0.35) + RoomLightVolume(positionWS);
 }
 
 #endif

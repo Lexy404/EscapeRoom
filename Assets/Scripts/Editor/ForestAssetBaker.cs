@@ -86,10 +86,13 @@ public static class ForestAssetBaker
         }, clamp: true);
         MakeForest("M_Grass", true, plant, new Color(0.85f, 0.9f, 0.8f), Vector2.one);
         MakeForest("M_Fern", true, plant, new Color(0.72f, 0.85f, 0.7f), Vector2.one);
-        MakeForest("M_MushroomCap", true, null, new Color(0.72f, 0.55f, 0.4f), Vector2.one);
-        MakeForest("M_MushroomStem", true, null, new Color(0.88f, 0.85f, 0.76f), Vector2.one);
-        MakeForest("M_GlowMushroomTeal", false, null, new Color(0.35f, 0.95f, 0.78f), Vector2.one);
-        MakeForest("M_GlowMushroomBlue", false, null, new Color(0.42f, 0.62f, 1f), Vector2.one);
+        // Gradients along the mushroom (foot, stem, cap, rim, gills), see Flora.AddMushroom; drawn outside Unity.
+        var mushroom = AssetDatabase.LoadAssetAtPath<Texture2D>(TextureFolder + "/T_Mushroom.png");
+        var mushroomGlow = AssetDatabase.LoadAssetAtPath<Texture2D>(TextureFolder + "/T_MushroomGlow.png");
+        MakeForest("M_MushroomCap", true, mushroom, new Color(0.95f, 0.88f, 0.8f), Vector2.one);
+        MakeForest("M_MushroomStem", true, mushroom, new Color(0.95f, 0.88f, 0.8f), Vector2.one);
+        MakeForest("M_GlowMushroomTeal", false, mushroomGlow, new Color(0.35f, 0.95f, 0.78f), Vector2.one);
+        MakeForest("M_GlowMushroomBlue", false, mushroomGlow, new Color(0.42f, 0.62f, 1f), Vector2.one);
         MakeUnlit("M_ChuteRock", new Color(0.42f, 0.39f, 0.36f), rock);
         MakeUnlit("M_Bat", new Color(0.05f, 0.045f, 0.05f));
         MakeForest("M_BushLeaf", true, plant, new Color(0.55f, 0.75f, 0.72f), Vector2.one);

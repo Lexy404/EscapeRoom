@@ -30,11 +30,12 @@ public static class WandLighting
 
     /// <param name="color">Colour (sRGB, as picked in the inspector).</param>
     /// <param name="intensity">Brightness; 1 ≈ the old moonlit look at ~2 m.</param>
-    public static void Set(Vector3 position, float range, Color color, float intensity)
+    /// <param name="reveals">Lumos shows hidden ink up close; the faint glow of other spells does not.</param>
+    public static void Set(Vector3 position, float range, Color color, float intensity, bool reveals = true)
     {
         var c = color.linear;
         Shader.SetGlobalVector(s_Light, new Vector4(position.x, position.y, position.z, range));
-        Shader.SetGlobalVector(s_Color, new Vector4(c.r * intensity, c.g * intensity, c.b * intensity, 1f));
+        Shader.SetGlobalVector(s_Color, new Vector4(c.r * intensity, c.g * intensity, c.b * intensity, reveals ? 1f : 0f));
         IsOn = range > 0f && intensity > 0f;
         Position = position;
         Range = range;
@@ -65,6 +66,25 @@ public static class WandLighting
         float rb = dist2 / (BeamReach * BeamReach);
         float beamWindow = Mathf.Clamp01(1f - rb * rb);
         return Mathf.Max(glow, cone * beamWindow * beamWindow);
+    }
+
+    /// <summary>
+    /// How strongly only the narrow beam hits a point (0..1), without the glow around the tip: for things that
+    /// react when the player points the wand at them, not when they merely stand nearby.
+    /// </summary>
+    public static float BeamIllumination(Vector3 point)
+    {
+        if (!IsOn || BeamReach <= 0f)
+            return 0f;
+        var toPoint = point - Position;
+        float dist2 = toPoint.sqrMagnitude;
+        if (dist2 < 1e-8f)
+            return 1f;
+        float cosAngle = Vector3.Dot(toPoint / Mathf.Sqrt(dist2), BeamDirection);
+        float cone = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BeamCosOuter, BeamCosInner, cosAngle));
+        float rb = dist2 / (BeamReach * BeamReach);
+        float window = Mathf.Clamp01(1f - rb * rb);
+        return cone * window * window;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

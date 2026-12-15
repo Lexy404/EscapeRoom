@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Lumos: lights the wand's tip. Cast again (Nox) to put it out. The light stays on while other spells are
-/// selected, so it can light the way while the player uses them.
+/// Lumos: lights the wand's tip as soon as it is chosen. Cast again (Nox) to put it out. Choosing another spell also
+/// puts it out: the wand does one thing at a time.
 /// </summary>
 public class LumosSpell : Spell
 {
@@ -27,6 +27,8 @@ public class LumosSpell : Spell
     AudioClip m_LumosClip, m_NoxClip;
 
     public bool IsLit => m_On;
+    /// <summary>It still gives light (also while fading out).</summary>
+    public bool IsShining => m_Level > 0f;
 
     void Start()
     {
@@ -38,6 +40,9 @@ public class LumosSpell : Spell
     {
         SetLit(!m_On);
     }
+
+    public override void OnSelected() => SetLit(true);
+    public override void OnDeselected() => SetLit(false);
 
     public void SetLit(bool on, bool withSound = true)
     {
@@ -56,11 +61,12 @@ public class LumosSpell : Spell
     void LateUpdate()
     {
         float target = m_On ? 1f : 0f;
+        bool wasShining = m_Level > 0f;
         m_Level = Mathf.MoveTowards(m_Level, target, Time.deltaTime / Mathf.Max(0.01f, rampSeconds));
         var tip = Wand != null ? Wand.Tip : null;
         if (tip == null || m_Level <= 0f)
         {
-            if (m_Level <= 0f && WandLighting.IsOn)
+            if (m_Level <= 0f && wasShining)
                 WandLighting.Off();
             if (m_Glow != null && m_Glow.gameObject.activeSelf)
                 m_Glow.gameObject.SetActive(false);
@@ -77,8 +83,10 @@ public class LumosSpell : Spell
 
     void OnDisable()
     {
-        if (WandLighting.IsOn)
-            WandLighting.Off();
+        if (m_Level <= 0f)
+            return;
+        m_Level = 0f;
+        WandLighting.Off();
     }
 
     void UpdateGlow(Transform tip, float level, float wobble)

@@ -1,0 +1,583 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3359401179896747763
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1529480201101681543}
+  - component: {fileID: 8359703197677473849}
+  - component: {fileID: 2184463956201761458}
+  m_Layer: 0
+  m_Name: CrystalLock
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1529480201101681543
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3359401179896747763}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 2, z: -0.3}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3088930540233810799}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!82 &8359703197677473849
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3359401179896747763}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 1
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!114 &2184463956201761458
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3359401179896747763}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7d0cc37dcda6454d9d39c9d2cd31bd4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CrystalSequenceLock
+  crystals:
+  - {fileID: 1615518707379637170}
+  - {fileID: 5216427235666779959}
+  - {fileID: 5021413761902319013}
+  - {fileID: 1627091237047529512}
+  order: 00000000010000000200000003000000i
+  wrongDelay: 0.5
+  onSolved:
+    m_PersistentCalls:
+      m_Calls:
+      - m_Target: {fileID: 8615220690160494713}
+        m_TargetAssemblyTypeName: SerpentDoor, Assembly-CSharp
+        m_MethodName: Open
+        m_Mode: 0
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: 
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
+  onFailed:
+    m_PersistentCalls:
+      m_Calls:
+      - m_Target: {fileID: 8615220690160494713}
+        m_TargetAssemblyTypeName: SerpentDoor, Assembly-CSharp
+        m_MethodName: Warn
+        m_Mode: 0
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: 
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
+--- !u!1 &8014546857368654906
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3088930540233810799}
+  m_Layer: 0
+  m_Name: SerpentGate
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3088930540233810799
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8014546857368654906}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 5055894099193228857}
+  - {fileID: 2152302251841672134}
+  - {fileID: 4886830161829300035}
+  - {fileID: 5627916224171429329}
+  - {fileID: 2099077746738669660}
+  - {fileID: 1529480201101681543}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1563871575376421316
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3088930540233810799}
+    m_Modifications:
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -7.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.00000004371139
+      objectReference: {fileID: 0}
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9061373142078201099, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+      propertyPath: m_Name
+      value: LightCrystal_Eye
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+--- !u!4 &4886830161829300035 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6224677056012379783, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+  m_PrefabInstance: {fileID: 1563871575376421316}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5216427235666779959 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6762018533908102899, guid: 5968dd7c51835465ba5cf9372f5299c3, type: 3}
+  m_PrefabInstance: {fileID: 1563871575376421316}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c574dbf41b213457aab8ba8b388d161a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LightCrystal
+--- !u!1001 &2263190989314535802
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3088930540233810799}
+    m_Modifications:
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7502605017386404227, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+      propertyPath: m_Name
+      value: SerpentDoor
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+--- !u!4 &5055894099193228857 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6431805281773215555, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+  m_PrefabInstance: {fileID: 2263190989314535802}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8615220690160494713 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 7559029896751192323, guid: ab96858ebafbe47d79104f36ed1c7316, type: 3}
+  m_PrefabInstance: {fileID: 2263190989314535802}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9fe59fc211af41d1b326c80d02c171e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SerpentDoor
+--- !u!1001 &2748461342688120902
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3088930540233810799}
+    m_Modifications:
+    - target: {fileID: 1199957520323101590, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_Name
+      value: LightCrystal_Serpent
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -3.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+--- !u!114 &1627091237047529512 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3508561238551421038, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+  m_PrefabInstance: {fileID: 2748461342688120902}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c574dbf41b213457aab8ba8b388d161a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LightCrystal
+--- !u!4 &2099077746738669660 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4252826389601368090, guid: b25732f02126343a1a66c44c670c43ac, type: 3}
+  m_PrefabInstance: {fileID: 2748461342688120902}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &5899886119448382149
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3088930540233810799}
+    m_Modifications:
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 1.9
+      objectReference: {fileID: 0}
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3771989839645097112, guid: c9c87efab22ec413792c79e832581516, type: 3}
+      propertyPath: m_Name
+      value: LightCrystal_Moon
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: c9c87efab22ec413792c79e832581516, type: 3}
+--- !u!114 &5021413761902319013 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1463456696323579744, guid: c9c87efab22ec413792c79e832581516, type: 3}
+  m_PrefabInstance: {fileID: 5899886119448382149}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c574dbf41b213457aab8ba8b388d161a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LightCrystal
+--- !u!4 &5627916224171429329 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2304370584024237844, guid: c9c87efab22ec413792c79e832581516, type: 3}
+  m_PrefabInstance: {fileID: 5899886119448382149}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &6345199032239293487
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3088930540233810799}
+    m_Modifications:
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -3
+      objectReference: {fileID: 0}
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -4.4
+      objectReference: {fileID: 0}
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7958466956997110885, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+      propertyPath: m_Name
+      value: LightCrystal_Lightning
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+--- !u!114 &1615518707379637170 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5649155858733076381, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+  m_PrefabInstance: {fileID: 6345199032239293487}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c574dbf41b213457aab8ba8b388d161a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LightCrystal
+--- !u!4 &2152302251841672134 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5030573115458803689, guid: 52dc6f2dc0343491db1446706353c4f5, type: 3}
+  m_PrefabInstance: {fileID: 6345199032239293487}
+  m_PrefabAsset: {fileID: 0}

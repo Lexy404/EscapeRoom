@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_BookCover
+  m_Shader: {fileID: 4800000, guid: cc71a6c220e10443abcc8fb7eec3e9c7, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords:
+  - _GLOSSMASK_ON
+  - _USEMESHUV_ON
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: c0e58a3d61a3f456d9bb5c7d3e33cebd, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EmissionMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _WearMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BumpScale: 0
+    - _DstBlend: 0
+    - _DungeonSpace: 0
+    - _EmissionStrength: 0
+    - _Gloss: 0.6
+    - _GlossMask: 1
+    - _GlossPower: 22
+    - _SrcBlend: 1
+    - _TileSize: 1.6
+    - _UseMeshUV: 1
+    - _WearDark: 0.7
+    - _WearStrength: 0
+    - _WearTile: 1.2
+    - _ZWrite: 1
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _SelfLight: {r: 0, g: 0, b: 0, a: 0}
+    - _WearColor: {r: 0.35999998, g: 0.25999996, b: 0.16999996, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
