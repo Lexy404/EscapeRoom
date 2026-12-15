@@ -42,7 +42,7 @@ public class IntroSequence : MonoBehaviour
     [TextArea(2, 4)]
     [SerializeField] private string wandThought = "כל כך חשוך כאן... טוב שלמדנו את לחש לומוס!";
     [TextArea(2, 5)]
-    [SerializeField] private string wandTutorial = "לחצו על ההדק הימני כדי להטיל את הלחש הפעיל. לחצו שוב כדי לכבות את האור.\nהחזיקו B והטו את הג'ויסטיק הימני כדי לבחור לחש.";
+    [SerializeField] private string wandTutorial = "לחצו על ההדק הימני כדי להטיל את הלחש הפעיל. לחצו שוב כדי לכבות את האור.\nלחצו על B כדי לפתוח את תפריט הלחשים, הטו את הג'ויסטיק הימני ולחצו על ההדק כדי לבחור.";
 
     [Header("Chute materials")]
     [SerializeField] private Material chuteEarthMaterial;

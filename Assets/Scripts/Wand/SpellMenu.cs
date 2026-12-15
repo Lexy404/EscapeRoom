@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// The radial spell menu around the wand's tip: one disc per slot on a ring (the first at the top, then
-/// clockwise), the highlighted spell's name and incantation in the middle. Drawn on top of the world.
+/// clockwise), the highlighted one framed in white. It travels with the player. Drawn on top of the world.
 /// Built and driven by <see cref="Wand"/>.
 /// </summary>
 public class SpellMenu
@@ -31,27 +31,26 @@ public class SpellMenu
     readonly Wand m_Wand;
     readonly TMP_FontAsset m_Font;
     readonly Material m_FontMaterial, m_PanelMaterial;
-    readonly string m_LockedName, m_LockedHint;
+    readonly string m_Hint;
 
     Transform m_Root;
     Material m_Backdrop;
     readonly List<Slot> m_Slots = new List<Slot>();
-    TextMeshPro m_Title, m_Subtitle;
+    Vector3 m_FromHead;   // menu centre relative to the head, in the player's (XR origin) space
+    Vector3 m_Head;       // smoothed head position, same space
     int m_Highlight = -1;
     int m_Active = -1;
     float m_OpenTime;
 
     public bool IsOpen { get; private set; }
 
-    public SpellMenu(Wand wand, TMP_FontAsset font, Material fontMaterial, Material panelMaterial, Material glowMaterial,
-        string lockedName, string lockedHint)
+    public SpellMenu(Wand wand, TMP_FontAsset font, Material fontMaterial, Material panelMaterial, string hint)
     {
         m_Wand = wand;
         m_Font = font;
         m_FontMaterial = fontMaterial;
         m_PanelMaterial = panelMaterial;
-        m_LockedName = lockedName;
-        m_LockedHint = lockedHint;
+        m_Hint = hint;
     }
 
     public void Open(int active)
@@ -67,13 +66,39 @@ public class SpellMenu
         var head = cam != null ? cam.transform.position : tip.position - tip.forward;
         var toHead = (head - tip.position).normalized;
         var centre = tip.position + toHead * 0.05f + Vector3.up * 0.03f;
-        m_Root.SetPositionAndRotation(centre, Quaternion.LookRotation(centre - head, Vector3.up));
+        var body = m_Wand.transform.parent;
+        m_Head = body.InverseTransformPoint(head);
+        m_FromHead = body.InverseTransformPoint(centre) - m_Head;
+        Follow(head);
         m_Root.gameObject.SetActive(true);
         m_OpenTime = Time.time;
         IsOpen = true;
         Refresh();
         Animate(1f);
     }
+
+    /// <summary>
+    /// Keeps the menu with the player. It rides on the XR origin, so stick movement and turns carry it along
+    /// exactly; steps and leans in the real room are followed softly.
+    /// </summary>
+    public void Follow()
+    {
+        var cam = Camera.main;
+        if (cam == null)
+            return;
+        var head = m_Wand.transform.parent.InverseTransformPoint(cam.transform.position);
+        m_Head = Vector3.Lerp(m_Head, head, 1f - Mathf.Exp(-10f * Time.deltaTime));
+        Follow(m_Wand.transform.parent.TransformPoint(m_Head));
+    }
+
+    void Follow(Vector3 head)
+    {
+        var centre = m_Wand.transform.parent.TransformPoint(m_Head + m_FromHead);
+        m_Root.SetPositionAndRotation(centre, Quaternion.LookRotation(centre - head, Vector3.up));
+    }
+
+    /// <summary>The highlighted slot (-1 if none).</summary>
+    public int Highlighted => m_Highlight;
 
     /// <summary>Returns the slot that was highlighted (-1 if none).</summary>
     public int Close()
@@ -131,21 +156,9 @@ public class SpellMenu
                 : active ? new Color(1f, 0.82f, 0.45f, 0.9f)
                 : new Color(1f, 0.82f, 0.45f, known ? 0.35f : 0.15f);
             slot.mark.gameObject.SetActive(!known);
-            slot.label.text = known ? spell.DisplayName : "";
+            slot.label.text = known ? spell.MenuName : "";
             slot.label.color = highlighted ? Color.white : new Color(0.9f, 0.88f, 0.82f, 0.85f);
         }
-
-        var current = m_Highlight >= 0 && m_Highlight < spells.Count ? spells[m_Highlight] : null;
-        bool knownCurrent = current != null && current.Unlocked;
-        m_Title.text = knownCurrent ? current.DisplayName : m_LockedName;
-        m_Subtitle.text = knownCurrent ? current.Incantation : "";
-        m_Subtitle.isRightToLeftText = false;
-        if (!knownCurrent && m_Highlight >= 0)
-        {
-            m_Subtitle.isRightToLeftText = true;
-            m_Subtitle.text = m_LockedHint;
-        }
-        m_Title.color = knownCurrent ? current.Color : new Color(0.75f, 0.75f, 0.8f);
     }
 
     void Animate(float k)
@@ -196,11 +209,11 @@ public class SpellMenu
             m_Slots.Add(slot);
         }
 
-        m_Title = CreateText("Title", m_Root, 0.26f, true);
-        m_Title.transform.localPosition = new Vector3(0f, 0.008f, 0f);
-        m_Subtitle = CreateText("Subtitle", m_Root, 0.14f, false);
-        m_Subtitle.transform.localPosition = new Vector3(0f, -0.018f, 0f);
-        m_Subtitle.color = new Color(0.85f, 0.82f, 0.75f);
+        // Under the ring, clear of the spells' names.
+        var hint = CreateText("Hint", m_Root, 0.13f, true);
+        hint.text = m_Hint;
+        hint.color = new Color(0.95f, 0.85f, 0.6f);
+        hint.transform.localPosition = new Vector3(0f, -BackdropSize * 0.5f - 0.015f, 0f);
         m_Root.gameObject.SetActive(false);
     }
 

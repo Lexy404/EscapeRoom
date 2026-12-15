@@ -98,6 +98,50 @@ public static class SpellSounds
         return Finish("SpellDenied", data, 0.6f);
     }
 
+    /// <summary>Wingardium Leviosa catching an object: a soft upward swish that ends in a light chord.</summary>
+    public static AudioClip Lift()
+    {
+        var rng = new System.Random(14);
+        var data = new float[(int)(1.1f * Rate)];
+        AddNoiseSweep(data, rng, 0f, 0.55f, 500f, 2600f, 0.3f);
+        AddPing(data, 0.18f, 587f, 0.3f, 0.2f);
+        AddPing(data, 0.26f, 784f, 0.32f, 0.2f);
+        AddPing(data, 0.34f, 1175f, 0.35f, 0.16f);
+        return Finish("Lift", data, 0.65f);
+    }
+
+    /// <summary>Letting it go: the swish backwards, falling.</summary>
+    public static AudioClip Release()
+    {
+        var rng = new System.Random(15);
+        var data = new float[(int)(0.6f * Rate)];
+        AddNoiseSweep(data, rng, 0f, 0.4f, 2200f, 450f, 0.3f);
+        AddPing(data, 0f, 784f, 0.15f, 0.14f);
+        AddPing(data, 0.06f, 523f, 0.2f, 0.14f);
+        return Finish("Release", data, 0.55f);
+    }
+
+    /// <summary>A quiet airy hum while something floats; loops without a seam.</summary>
+    public static AudioClip LevitateLoop()
+    {
+        const int seconds = 4;
+        var data = new float[seconds * Rate];
+        // Whole numbers of cycles per loop, pairs a fraction of a hertz apart: slow beating.
+        float[] freqs = { 294f, 294.5f, 440f, 440.75f, 587f, 587.5f };
+        float[] gains = { 0.3f, 0.3f, 0.2f, 0.2f, 0.08f, 0.08f };
+        for (int k = 0; k < freqs.Length; k++)
+        {
+            double w = 2.0 * System.Math.PI * freqs[k] / Rate;
+            for (int i = 0; i < data.Length; i++)
+                data[i] += (float)System.Math.Sin(w * i) * gains[k];
+        }
+        var clip = AudioClip.Create("LevitateLoop", data.Length, 1, Rate, false);
+        for (int i = 0; i < data.Length; i++)
+            data[i] *= 0.5f;
+        clip.SetData(data, 0);
+        return clip;
+    }
+
     static void AddPing(float[] data, float start, float freq, float decay, float amp)
     {
         int s0 = (int)(start * Rate);

@@ -480,6 +480,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::LumosSpell
   id: lumos
   displayName: "\u05DC\u05D5\u05DE\u05D5\u05E1"
+  menuName: 
   incantation: Lumos
   color: {r: 1, g: 0.95, b: 0.78, a: 1}
   unlocked: 1
@@ -731,6 +732,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 317533771}
+  - {fileID: 1941481649}
   m_Father: {fileID: 1454890281}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &740835610
@@ -752,8 +754,7 @@ MonoBehaviour:
   menuFontMaterial: {fileID: 2100000, guid: 3fa0cf1ec8c024ef58742aa3d7f9594d, type: 2}
   menuPanelMaterial: {fileID: 2100000, guid: 1104f758971d84262baad85ed4fada49, type: 2}
   learnedMessage: "\u05DC\u05DE\u05D3\u05EA\u05DD \u05DC\u05D7\u05E9 \u05D7\u05D3\u05E9: {0}!"
-  lockedName: '?'
-  lockedHint: "\u05DC\u05D7\u05E9 \u05E9\u05E2\u05D5\u05D3 \u05DC\u05D0 \u05E0\u05DC\u05DE\u05D3"
+  menuHint: "\u05D4\u05D8\u05D5 \u05D0\u05EA \u05D4\u05D2'\u05D5\u05D9\u05E1\u05D8\u05D9\u05E7 \u05D4\u05D9\u05DE\u05E0\u05D9 \u05D5\u05DC\u05D7\u05E6\u05D5 \u05E2\u05DC \u05D4\u05D4\u05D3\u05E7"
   actionsPausedByMenu:
   - XRI Right Locomotion/Snap Turn
   - XRI Right Locomotion/Turn
@@ -999,7 +1000,7 @@ MonoBehaviour:
   firstObjectiveId: reunite_class
   firstObjective: "\u05D4\u05EA\u05D0\u05D7\u05D3\u05D5 \u05E2\u05DD \u05D4\u05DB\u05D9\u05EA\u05D4 \u05E9\u05DC\u05DB\u05DD"
   wandThought: "\u05DB\u05DC \u05DB\u05DA \u05D7\u05E9\u05D5\u05DA \u05DB\u05D0\u05DF... \u05D8\u05D5\u05D1 \u05E9\u05DC\u05DE\u05D3\u05E0\u05D5 \u05D0\u05EA \u05DC\u05D7\u05E9 \u05DC\u05D5\u05DE\u05D5\u05E1!"
-  wandTutorial: "\u05DC\u05D7\u05E6\u05D5 \u05E2\u05DC \u05D4\u05D4\u05D3\u05E7 \u05D4\u05D9\u05DE\u05E0\u05D9 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05D8\u05D9\u05DC \u05D0\u05EA \u05D4\u05DC\u05D7\u05E9 \u05D4\u05E4\u05E2\u05D9\u05DC. \u05DC\u05D7\u05E6\u05D5 \u05E9\u05D5\u05D1 \u05DB\u05D3\u05D9 \u05DC\u05DB\u05D1\u05D5\u05EA \u05D0\u05EA \u05D4\u05D0\u05D5\u05E8.\n\u05D4\u05D7\u05D6\u05D9\u05E7\u05D5 B \u05D5\u05D4\u05D8\u05D5 \u05D0\u05EA \u05D4\u05D2'\u05D5\u05D9\u05E1\u05D8\u05D9\u05E7 \u05D4\u05D9\u05DE\u05E0\u05D9 \u05DB\u05D3\u05D9 \u05DC\u05D1\u05D7\u05D5\u05E8 \u05DC\u05D7\u05E9."
+  wandTutorial: "\u05DC\u05D7\u05E6\u05D5 \u05E2\u05DC \u05D4\u05D4\u05D3\u05E7 \u05D4\u05D9\u05DE\u05E0\u05D9 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05D8\u05D9\u05DC \u05D0\u05EA \u05D4\u05DC\u05D7\u05E9 \u05D4\u05E4\u05E2\u05D9\u05DC. \u05DC\u05D7\u05E6\u05D5 \u05E9\u05D5\u05D1 \u05DB\u05D3\u05D9 \u05DC\u05DB\u05D1\u05D5\u05EA \u05D0\u05EA \u05D4\u05D0\u05D5\u05E8.\n\u05DC\u05D7\u05E6\u05D5 \u05E2\u05DC B \u05DB\u05D3\u05D9 \u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05EA \u05EA\u05E4\u05E8\u05D9\u05D8 \u05D4\u05DC\u05D7\u05E9\u05D9\u05DD, \u05D4\u05D8\u05D5 \u05D0\u05EA \u05D4\u05D2'\u05D5\u05D9\u05E1\u05D8\u05D9\u05E7 \u05D4\u05D9\u05DE\u05E0\u05D9 \u05D5\u05DC\u05D7\u05E6\u05D5 \u05E2\u05DC \u05D4\u05D4\u05D3\u05E7 \u05DB\u05D3\u05D9 \u05DC\u05D1\u05D7\u05D5\u05E8."
   chuteEarthMaterial: {fileID: 2100000, guid: dabb7d74422634ca7b408399b32f0480, type: 2}
   chuteRootMaterial: {fileID: 2100000, guid: 0ad9eda1092304b9fb56db6decf86208, type: 2}
   glowMaterial: {fileID: 2100000, guid: 7ce9b0e3e3f7e4e1d855f2c3e5e4fb34, type: 2}
@@ -2019,6 +2020,68 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1871198334}
   m_CullTransparentMesh: 1
+--- !u!1 &1941481648
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1941481649}
+  - component: {fileID: 1941481650}
+  m_Layer: 0
+  m_Name: Leviosa
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1941481649
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1941481648}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 740835609}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1941481650
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1941481648}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff6eae00cc7f94f2fbfd96cedd94ec07, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeviosaSpell
+  id: leviosa
+  displayName: "\u05D5\u05D9\u05E0\u05D2\u05E8\u05D3\u05D9\u05D5\u05DD \u05DC\u05D1\u05D9\u05D5\u05E1\u05D4"
+  menuName: "\u05DC\u05D1\u05D9\u05D5\u05E1\u05D4"
+  incantation: Wingardium Leviosa
+  color: {r: 1, g: 0.8, b: 0.36, a: 1}
+  unlocked: 0
+  maxDistance: 8
+  aimAngle: 4
+  cannotLiftColor: {r: 0.9, g: 0.05, b: 0.03, a: 1}
+  canLiftColor: {r: 1, g: 0.72, b: 0.08, a: 1}
+  rayLength: 10
+  minHold: 0.8
+  maxHold: 6
+  pushSpeed: 2.2
+  maxSpeed: 4.5
+  breakDistance: 2
+  glowMaterial: {fileID: 2100000, guid: 61e23424b18d9432ab4863222a8471ed, type: 2}
+  glow: {r: 0.1, g: 0.085, b: 0.04, a: 1}
 --- !u!1001 &6017904706274376614
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -10,13 +10,16 @@ public abstract class Spell : MonoBehaviour
     [SerializeField] private string id = "spell";
     [Tooltip("Name shown in the menu (Hebrew).")]
     [SerializeField] private string displayName = "לחש";
-    [Tooltip("The incantation, shown under the name.")]
+    [Tooltip("Short name for the spell menu. Empty = the full name.")]
+    [SerializeField] private string menuName = "";
+    [Tooltip("The incantation (Latin).")]
     [SerializeField] private string incantation = "Spell";
     [SerializeField] private Color color = Color.white;
     [SerializeField] private bool unlocked;
 
     public string Id => id;
     public string DisplayName => displayName;
+    public string MenuName => string.IsNullOrEmpty(menuName) ? displayName : menuName;
     public string Incantation => incantation;
     public Color Color => color;
     public bool Unlocked

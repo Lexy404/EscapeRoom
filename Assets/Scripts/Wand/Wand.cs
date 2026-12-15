@@ -4,14 +4,16 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit.Inputs;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 
 /// <summary>
 /// The player's wand (always in the right hand) and the spells it knows.
 ///  - Right trigger: cast the active spell.
-///  - Hold B: the spell menu opens around the wand; tilt the right stick towards a spell; release B to choose it.
+///  - B: the spell menu opens around the wand and stays; tilt the right stick towards a spell, then press the
+///    trigger (or B again) to choose it.
 ///    While the menu is open the right stick doesn't turn or teleport.
 /// Spells are <see cref="Spell"/> components on children of this object, in menu order. Rooms reward the player
-/// with new spells through <see cref="UnlockSpell"/>. In the editor: F casts, hold Tab + arrow keys for the menu.
+/// with new spells through <see cref="UnlockSpell"/>. In the editor: F casts, Tab opens the menu, arrow keys + F choose.
 /// </summary>
 public class Wand : MonoBehaviour
 {
@@ -29,8 +31,8 @@ public class Wand : MonoBehaviour
 
     [Header("Texts (Hebrew)")]
     [SerializeField] private string learnedMessage = "למדתם לחש חדש: {0}!";
-    [SerializeField] private string lockedName = "?";
-    [SerializeField] private string lockedHint = "לחש שעוד לא נלמד";
+    [Tooltip("Shown under the menu.")]
+    [SerializeField] private string menuHint = "הטו את הג'ויסטיק הימני ולחצו על ההדק";
 
     [Header("While the menu is open these right-hand actions are paused")]
     [SerializeField] private string[] actionsPausedByMenu =
@@ -48,6 +50,8 @@ public class Wand : MonoBehaviour
     InputAction m_Cast, m_Menu, m_Stick;
     SpellMenu m_SpellMenu;
     readonly List<InputAction> m_Paused = new List<InputAction>();
+    readonly List<InputAction> m_PausedCarrying = new List<InputAction>();
+    readonly List<SnapTurnProvider> m_TurnAroundOff = new List<SnapTurnProvider>();
     AudioSource m_Audio;
     ParticleSystem m_Sparks;
     HapticImpulsePlayer m_Haptics;
@@ -56,6 +60,7 @@ public class Wand : MonoBehaviour
     public Transform Tip => hands != null ? hands.WandTip : null;
     public Spell ActiveSpell => m_Active >= 0 && m_Active < m_Spells.Count ? m_Spells[m_Active] : null;
     public IReadOnlyList<Spell> Spells => m_Spells;
+    internal bool InputEnabled => m_InputEnabled;
     public bool MenuOpen => m_SpellMenu != null && m_SpellMenu.IsOpen;
 
     /// <summary>Raised after a spell is cast (puzzles can listen, e.g. a door that opens to a certain spell).</summary>
@@ -79,7 +84,7 @@ public class Wand : MonoBehaviour
         var controller = hands != null ? hands.RightController : null;
         if (controller != null)
             m_Haptics = controller.GetComponentInParent<HapticImpulsePlayer>();
-        m_SpellMenu = new SpellMenu(this, menuFont, menuFontMaterial, menuPanelMaterial, glowMaterial, lockedName, lockedHint);
+        m_SpellMenu = new SpellMenu(this, menuFont, menuFontMaterial, menuPanelMaterial, menuHint);
     }
 
     void OnEnable()
@@ -163,18 +168,40 @@ public class Wand : MonoBehaviour
         if (!m_InputEnabled || m_SpellMenu == null)
             return;
 
-        if (m_Menu.WasPressedThisFrame())
-            OpenMenu();
         if (MenuOpen)
         {
             m_SpellMenu.Steer(m_Stick.ReadValue<Vector2>());
-            if (!m_Menu.IsPressed())
-                CloseMenu(choose: true);
+            if (m_Cast.WasPressedThisFrame() || m_Menu.WasPressedThisFrame())
+                ChooseHighlighted();
+            return;
+        }
+        if (m_Menu.WasPressedThisFrame())
+        {
+            OpenMenu();
             return;
         }
 
         if (m_Cast.WasPressedThisFrame())
             CastActive();
+    }
+
+    void LateUpdate()
+    {
+        if (MenuOpen)
+            m_SpellMenu.Follow();
+    }
+
+    void ChooseHighlighted()
+    {
+        int slot = m_SpellMenu.Highlighted;
+        // A locked slot: say no, but leave the menu open for another try.
+        if (slot >= 0 && (slot >= m_Spells.Count || !m_Spells[slot].Unlocked))
+        {
+            PlaySound(m_DeniedClip, 0.6f);
+            Haptic(0.2f, 0.05f);
+            return;
+        }
+        CloseMenu(choose: true);
     }
 
     void CastActive()
@@ -205,19 +232,12 @@ public class Wand : MonoBehaviour
             return;
         int chosen = m_SpellMenu.Close();
         PauseRightStick(false);
-        if (!choose || chosen == m_Active || chosen < 0)
+        if (!choose || chosen < 0 || chosen >= m_Spells.Count)
             return;
-        if (chosen < m_Spells.Count && m_Spells[chosen].Unlocked)
-        {
-            SetActive(chosen);
-            PlaySound(m_SelectClip, 0.7f);
-            Sparkle(m_Spells[chosen].Color, 12);
-            Haptic(0.3f, 0.06f);
-        }
-        else
-        {
-            PlaySound(m_DeniedClip, 0.6f);
-        }
+        SetActive(chosen);
+        PlaySound(m_SelectClip, 0.7f);
+        Sparkle(m_Spells[chosen].Color, 12);
+        Haptic(0.3f, 0.06f);
     }
 
     /// <summary>Called by the menu when the highlighted slot changes.</summary>
@@ -229,36 +249,72 @@ public class Wand : MonoBehaviour
 
     internal int MenuSlotCount => Mathf.Max(menuSlots, m_Spells.Count);
 
-    /// <summary>Stops the right stick from turning / teleporting while it steers the menu.</summary>
-    void PauseRightStick(bool pause)
+    /// <summary>Right stick; spells may use it while they are active (not while the menu is open).</summary>
+    internal Vector2 Stick => m_InputEnabled && m_Stick != null ? m_Stick.ReadValue<Vector2>() : Vector2.zero;
+
+    /// <summary>
+    /// While a spell carries something, the right stick's up / down moves it nearer or farther, so teleporting and
+    /// the 180° turn on the same stick pause. Turning left and right still works.
+    /// </summary>
+    internal void SetCarrying(bool carrying)
     {
-        if (pause)
+        if (carrying)
         {
-            m_Paused.Clear();
-            var manager = FindAnyObjectByType<InputActionManager>();
-            if (manager == null)
-                return;
-            foreach (var asset in manager.actionAssets)
+            PauseActions(m_PausedCarrying, "XRI Right Locomotion/Teleport Mode");
+            foreach (var turn in FindObjectsByType<SnapTurnProvider>())
             {
-                if (asset == null)
+                if (!turn.enableTurnAround)
                     continue;
-                foreach (var name in actionsPausedByMenu)
-                {
-                    var action = asset.FindAction(name);
-                    if (action != null && action.enabled)
-                    {
-                        action.Disable();
-                        m_Paused.Add(action);
-                    }
-                }
+                turn.enableTurnAround = false;
+                m_TurnAroundOff.Add(turn);
             }
         }
         else
         {
-            foreach (var action in m_Paused)
-                action.Enable();
-            m_Paused.Clear();
+            ResumeActions(m_PausedCarrying);
+            foreach (var turn in m_TurnAroundOff)
+                if (turn != null)
+                    turn.enableTurnAround = true;
+            m_TurnAroundOff.Clear();
         }
+    }
+
+    /// <summary>Stops the right stick from turning / teleporting while it steers the menu.</summary>
+    void PauseRightStick(bool pause)
+    {
+        if (pause)
+            PauseActions(m_Paused, actionsPausedByMenu);
+        else
+            ResumeActions(m_Paused);
+    }
+
+    static void PauseActions(List<InputAction> paused, params string[] names)
+    {
+        ResumeActions(paused);
+        var manager = FindAnyObjectByType<InputActionManager>();
+        if (manager == null)
+            return;
+        foreach (var asset in manager.actionAssets)
+        {
+            if (asset == null)
+                continue;
+            foreach (var name in names)
+            {
+                var action = asset.FindAction(name);
+                if (action != null && action.enabled)
+                {
+                    action.Disable();
+                    paused.Add(action);
+                }
+            }
+        }
+    }
+
+    static void ResumeActions(List<InputAction> paused)
+    {
+        foreach (var action in paused)
+            action.Enable();
+        paused.Clear();
     }
 
     // ---------------------------------------------------------------- effects

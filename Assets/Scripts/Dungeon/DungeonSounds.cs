@@ -141,6 +141,141 @@ public static class DungeonSounds
         return Finish("StoneGrind", data, 0.8f);
     }
 
+    /// <summary>
+    /// Vines sliding over stone and each other: many short dry scrapes over a soft drag. Loops without a seam.
+    /// </summary>
+    public static AudioClip VineRustle(float seconds, int seed)
+    {
+        var rng = new System.Random(seed);
+        int n = (int)(seconds * Rate);
+        var data = new float[n];
+        // Scrapes: band-limited noise grains, wrapped round the end of the loop.
+        int grains = (int)(seconds * 55f);
+        for (int g = 0; g < grains; g++)
+        {
+            int at = rng.Next(n);
+            int len = (int)((0.015f + 0.06f * (float)rng.NextDouble()) * Rate);
+            float f = 700f + 2300f * (float)rng.NextDouble();
+            float c = 2f * Mathf.Sin(Mathf.PI * f / Rate);
+            float amp = 0.15f + 0.85f * Mathf.Pow((float)rng.NextDouble(), 3f);
+            float low = 0f, band = 0f;
+            for (int i = 0; i < len; i++)
+            {
+                float x = (float)rng.NextDouble() * 2f - 1f;
+                low += c * band;
+                band += c * (x - low - 0.8f * band);
+                data[(at + i) % n] += band * Mathf.Sin(Mathf.PI * i / len) * amp * 0.5f;
+            }
+        }
+        var clip = AudioClip.Create("VineRustle", n, 1, Rate, false);
+        float max = 1e-5f;
+        foreach (var v in data)
+            max = Mathf.Max(max, Mathf.Abs(v));
+        for (int i = 0; i < n; i++)
+            data[i] *= 0.7f / max;
+        clip.SetData(data, 0);
+        return clip;
+    }
+
+    /// <summary>The spell book leaving its lectern: a deep breath of air with a warm swelling chord.</summary>
+    public static AudioClip BookRise()
+    {
+        var rng = new System.Random(21);
+        var data = new float[(int)(3.2f * Rate)];
+        float[] freqs = { 147f, 220f, 294f, 440f, 587f };
+        for (int k = 0; k < freqs.Length; k++)
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / Rate;
+                float env = Mathf.SmoothStep(0f, 1f, t / (0.7f + k * 0.2f)) * Mathf.Exp(-Mathf.Max(0f, t - 1.4f) * 2.2f);
+                data[i] += (float)(System.Math.Sin(2.0 * System.Math.PI * freqs[k] * t)
+                    + System.Math.Sin(2.0 * System.Math.PI * freqs[k] * 1.004 * t)) * env * 0.2f / (1f + k * 0.4f);
+            }
+        float lp = 0f, lp2 = 0f;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = (float)i / Rate;
+            lp += ((float)rng.NextDouble() * 2f - 1f - lp) * 0.12f;
+            lp2 += (lp - lp2) * 0.12f;
+            data[i] += lp2 * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 1.8f)) * 1.1f;
+        }
+        CaveReverb(data, 0.3f, rng);
+        return Finish("BookRise", data, 0.65f);
+    }
+
+    /// <summary>A sheet of parchment turning over: a crackling swish and a soft slap at the end.</summary>
+    public static AudioClip PageTurn(int seed, float seconds)
+    {
+        var rng = new System.Random(seed);
+        var data = new float[(int)((seconds + 0.15f) * Rate)];
+        float low = 0f, band = 0f, crackle = 0f;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = (float)i / Rate;
+            float k = Mathf.Clamp01(t / seconds);
+            float c = 2f * Mathf.Sin(Mathf.PI * Mathf.Lerp(1400f, 3200f, k) / Rate);
+            float x = (float)rng.NextDouble() * 2f - 1f;
+            low += c * band;
+            band += c * (x - low - 0.9f * band);
+            if (rng.NextDouble() < 0.0025)
+                crackle = (float)rng.NextDouble();
+            crackle *= 0.996f;
+            data[i] = band * Mathf.Sin(Mathf.PI * k) * (0.35f + crackle);
+            float slap = t - seconds * 0.9f;
+            if (slap > 0f)
+                data[i] += band * Mathf.Exp(-slap * 70f) * 0.7f;
+        }
+        return Finish("PageTurn", data, 0.5f);
+    }
+
+    /// <summary>The golden letters writing themselves: a scatter of small bells climbing a scale.</summary>
+    public static AudioClip GoldWriting()
+    {
+        var rng = new System.Random(22);
+        var data = new float[(int)(3.4f * Rate)];
+        int[] scale = { 0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24 };
+        const int notes = 18;
+        for (int n = 0; n < notes; n++)
+        {
+            float start = 1.9f * n / notes + (float)rng.NextDouble() * 0.03f;
+            int step = Mathf.Clamp(n * scale.Length / notes + rng.Next(-1, 2), 0, scale.Length - 1);
+            float f = 587f * Mathf.Pow(2f, scale[step] / 12f);
+            int s0 = (int)(start * Rate);
+            for (int i = 0; i < (int)(0.9f * Rate) && s0 + i < data.Length; i++)
+            {
+                float t = (float)i / Rate;
+                data[s0 + i] += (Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-t * 6f)
+                    + 0.25f * Mathf.Sin(2f * Mathf.PI * f * 2.76f * t) * Mathf.Exp(-t * 14f)) * Mathf.Clamp01(t / 0.003f) * 0.25f;
+            }
+        }
+        CaveReverb(data, 0.35f, rng);
+        return Finish("GoldWriting", data, 0.55f);
+    }
+
+    /// <summary>Something heavy set down: wood knocks hollow, stone is a dull blow with grit.</summary>
+    public static AudioClip Thud(bool wood, int seed)
+    {
+        var rng = new System.Random(seed);
+        var data = new float[(int)(0.9f * Rate)];
+        float[] freqs = wood ? new[] { 165f, 290f, 455f, 720f } : new[] { 82f, 140f, 233f };
+        float[] decays = wood ? new[] { 18f, 26f, 34f, 48f } : new[] { 16f, 24f, 40f };
+        for (int k = 0; k < freqs.Length; k++)
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / Rate;
+                data[i] += Mathf.Sin(2f * Mathf.PI * freqs[k] * t) * Mathf.Exp(-t * decays[k]) * 0.5f / (1f + k * 0.5f);
+            }
+        float lp = 0f;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = (float)i / Rate;
+            lp += ((float)rng.NextDouble() * 2f - 1f - lp) * (wood ? 0.25f : 0.4f);
+            data[i] += lp * Mathf.Exp(-t * (wood ? 60f : 28f)) * 0.6f;
+        }
+        CaveReverb(data, 0.25f, rng);
+        return Finish(wood ? "ThudWood" : "ThudStone", data, 0.8f);
+    }
+
     /// <summary>A heavy iron latch giving way: a low thud, a short metallic clank and a rattle.</summary>
     public static AudioClip Clunk(int seed)
     {
