@@ -35,7 +35,7 @@ public class Basilisk : MonoBehaviour
 
     [Header("Timing (seconds)")]
     [Tooltip("How long the player must stay in a beam, without a break, to turn to stone.")]
-    public float killSeconds = 3f;
+    public float killSeconds = 2.5f;
     public float stoneSeconds = 4f;      // how long the reflection takes to turn the snake to stone
     public float moveSeconds = 3f;       // head coming out / going back
     public float staySeconds = 7f;       // head stays out
@@ -47,9 +47,9 @@ public class Basilisk : MonoBehaviour
     [Tooltip("Seconds for one full sweep: from one side to the other and back.")]
     public float sweepSeconds = 12f;
     [Tooltip("How far (degrees) the beams swing to each side of the room's centre.")]
-    public float sweepHalfAngle = 50f;
+    public float sweepHalfAngle = 60f;
     [Tooltip("How far from the hole (metres, measured flat) the beams reach the floor.")]
-    public float sweepDistance = 12f;
+    public float sweepDistance = 16f;
     [Tooltip("Fastest the aim point may move (metres per second).")]
     public float aimSpeed = 8f;
 
@@ -64,6 +64,8 @@ public class Basilisk : MonoBehaviour
     [Header("Personal space (VR)")]
     [Tooltip("The snake never comes closer than this (metres, measured flat) to the player's head; it pulls back into its hole instead.")]
     public float personalSpace = 1.3f;
+    [Tooltip("A small safe area around the start point (metres, measured flat): the beams never petrify a player standing inside it.")]
+    public float safeSpawnRadius = 1.5f;
     [Tooltip("Seconds to pull back into the hole when the player comes too close.")]
     public float retreatSeconds = 1.5f;
     [Tooltip("The hole the head comes out of for the ending (the one nearest the final point).")]
@@ -79,7 +81,7 @@ public class Basilisk : MonoBehaviour
     Material[] m_Materials;
     Color[] m_BaseColors, m_SelfColors;
     Transform m_RevealGlow;
-    Material m_RevealMaterial;
+    Light m_RevealLight;
     static readonly Color StoneColor = new Color(0.5f, 0.5f, 0.52f, 1f);
 
     public bool IsAwake => m_Awake;
@@ -327,19 +329,15 @@ public class Basilisk : MonoBehaviour
         }
         if (m_RevealGlow == null)
         {
-            if (beamMaterial == null)
-                return;
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(go.GetComponent<Collider>());
-            go.name = "SpellRevealGlow";
+            // Only light, no visible ball: a small warm point light at the wand.
+            var go = new GameObject("SpellRevealGlow");
             go.transform.SetParent(transform, false);
-            m_RevealMaterial = new Material(beamMaterial);       // the same glowing shader as the beams
-            var r = go.GetComponent<Renderer>();
-            r.sharedMaterial = m_RevealMaterial;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
+            m_RevealLight = go.AddComponent<Light>();
+            m_RevealLight.type = LightType.Point;
+            m_RevealLight.shadows = LightShadows.None;
+            m_RevealLight.range = 4f;
+            m_RevealLight.color = revealGlowColor;
             m_RevealGlow = go.transform;
-            m_RevealGlow.localScale = Vector3.one * 0.12f;
         }
         if (!m_RevealGlow.gameObject.activeSelf)
             m_RevealGlow.gameObject.SetActive(true);
@@ -355,7 +353,7 @@ public class Basilisk : MonoBehaviour
 
         float strength = Mathf.Clamp01(left / Mathf.Max(0.01f, spellRevealSeconds));
         float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 9f);
-        m_RevealMaterial.SetColor("_Color", revealGlowColor * ((0.4f + 0.6f * strength) * pulse));
+        m_RevealLight.intensity = 1.5f * (0.4f + 0.6f * strength) * pulse;
     }
 
     // ---------------------------------------------------------------- helpers
@@ -604,6 +602,13 @@ public class Basilisk : MonoBehaviour
     /// </summary>
     bool PlayerInBeam(Vector3 eye, Vector3 dir, float length, Vector3 player)
     {
+        if (room != null && room.startPoint != null)
+        {
+            Vector3 flat = player - room.startPoint.position;
+            flat.y = 0f;
+            if (flat.magnitude < safeSpawnRadius)
+                return false;                    // the small safe area around the start
+        }
         float floorY = room != null ? room.transform.position.y : player.y - 1.6f;
         Vector3 feet = new Vector3(player.x, Mathf.Min(player.y, floorY + 0.3f), player.z);
         float distance = SegmentDistance(eye, eye + dir * length, feet, player, out float s);

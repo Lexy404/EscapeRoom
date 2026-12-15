@@ -75,6 +75,17 @@ public static class SnakeRoomSafeSpots
                 if (Physics.CheckSphere(floor + Vector3.up * 1f, 0.2f, ~0, QueryTriggerInteraction.Ignore))
                     continue;                                    // inside a pillar or a wall
                 int exposed = 0;
+                if (controller.startPoint != null)
+                {
+                    Vector3 fromStart = floor - controller.startPoint.position;
+                    fromStart.y = 0f;
+                    if (fromStart.magnitude < basilisk.safeSpawnRadius)
+                    {
+                        s_Points.Add(floor + Vector3.up * 0.03f);
+                        s_Colors.Add(new Color(0.1f, 0.9f, 0.2f, 0.8f));
+                        continue;                                // the safe start area
+                    }
+                }
                 for (int i = 0; i < basilisk.showPoints.Length; i++)
                     if (basilisk.showPoints[i] != null && BeamReaches(basilisk, root.position, basilisk.showPoints[i].position, floor))
                         exposed++;

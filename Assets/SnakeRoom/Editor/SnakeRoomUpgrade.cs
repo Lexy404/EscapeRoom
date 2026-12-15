@@ -81,10 +81,26 @@ public static class SnakeRoomUpgrade
         foreach (var basilisk in root.GetComponentsInChildren<Basilisk>(true))
         {
             float value = basilisk.killSeconds;
-            if (ShouldChange(where, "Basilisk > Kill Seconds", value, 1.5f, 3f, report))
+            if (ShouldChange(where, "Basilisk > Kill Seconds", value, 3f, 2.5f, report, 1.5f))
             {
                 Record(basilisk, inScene);
-                basilisk.killSeconds = 3f;
+                basilisk.killSeconds = 2.5f;
+                Done(basilisk, inScene);
+                changes++;
+            }
+            value = basilisk.sweepDistance;
+            if (ShouldChange(where, "Basilisk > Sweep Distance", value, 12f, 16f, report))
+            {
+                Record(basilisk, inScene);
+                basilisk.sweepDistance = 16f;
+                Done(basilisk, inScene);
+                changes++;
+            }
+            value = basilisk.sweepHalfAngle;
+            if (ShouldChange(where, "Basilisk > Sweep Half Angle", value, 50f, 60f, report))
+            {
+                Record(basilisk, inScene);
+                basilisk.sweepHalfAngle = 60f;
                 Done(basilisk, inScene);
                 changes++;
             }
@@ -103,19 +119,19 @@ public static class SnakeRoomUpgrade
         return changes;
     }
 
-    static bool ShouldChange(string where, string what, float value, float oldDefault, float newValue, StringBuilder report)
+    static bool ShouldChange(string where, string what, float value, float oldDefault, float newValue, StringBuilder report, float olderDefault = -1f)
     {
         if (Mathf.Approximately(value, newValue))
         {
             report.AppendLine(where + ": " + what + " is already " + newValue + ".");
             return false;
         }
-        if (!Mathf.Approximately(value, oldDefault))
+        if (!Mathf.Approximately(value, oldDefault) && !Mathf.Approximately(value, olderDefault))
         {
             report.AppendLine(where + ": " + what + " = " + value + " was set by hand, so it was kept.");
             return false;
         }
-        report.AppendLine(where + ": " + what + " " + oldDefault + " -> " + newValue + ".");
+        report.AppendLine(where + ": " + what + " " + value + " -> " + newValue + ".");
         return true;
     }
 
