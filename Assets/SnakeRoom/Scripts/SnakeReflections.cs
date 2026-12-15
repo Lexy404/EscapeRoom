@@ -1,0 +1,396 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+public enum SnakeReflectionMode
+{
+    RaysOnly,
+    RaysAndReflections,
+}
+
+/// <summary>
+/// Fake reflections of the basilisk, with no extra camera and no render texture:
+///   1. A puddle appears on the floor after Aguamenti puts out the green flames. The snake is reflected in it.
+///   2. When the shield stands on the pedestal, the snake is reflected in the shield. The reflection follows the
+///      shield's tilt, because it is mirrored across the shield's own surface.
+/// How: an invisible "mask" (stencil) is stamped where the puddle / the shield is visible. Then the snake's own meshes
+/// (the same spheres the real snake is made of) are drawn again, flipped upside down across the mirror, only inside the mask.
+/// The copy is not a GameObject: it is just draw commands, so it has no scripts, no colliders and cannot hurt anyone.
+/// The copy is the real snake's renderers, so when the placeholder is replaced by the real model, list its renderers in
+/// Basilisk > Body Renderers and the reflection follows (as long as each one has a MeshFilter).
+/// "Mode" lets you compare the rays-only version with the reflections version, or switch reflections off.
+/// </summary>
+[DefaultExecutionOrder(100)]       // after the snake moved its body in its own LateUpdate
+public class SnakeReflections : MonoBehaviour
+{
+    [Header("Version")]
+    [Tooltip("RaysOnly = the snake's rays only (no mirror copy, no stencil). RaysAndReflections = rays + reflections in the puddle and on the shield. The puddle itself (a dark patch of water) stays in both modes.")]
+    public SnakeReflectionMode mode = SnakeReflectionMode.RaysAndReflections;
+
+    [Header("Links (the upgrade tool fills these in)")]
+    public Basilisk basilisk;
+    public ShieldTarget shield;
+    public GreenFlames flames;
+    public SnakeRoomController room;
+    [Tooltip("Where the puddle forms (its centre on the floor). Move this object in the Scene view to move the puddle.")]
+    public Transform puddlePoint;
+    public Shader maskShader;
+    public Shader mirrorShader;
+    public Shader puddleShader;
+
+    [Header("Puddle")]
+    public float puddleRadius = 1.7f;
+    [Tooltip("Multiplies the puddle size (stage 3 fix: a bigger puddle shows the snake from the side holes too). 1 = the old size.")]
+    public float puddleSizeScale = 1.5f;
+    [Tooltip("How see-through the water is (0 = invisible, 1 = as dark as 'Puddle Color'). Lower = the snake shows better through it.")]
+    [Range(0f, 1f)] public float waterOpacity = 0.55f;
+    [Tooltip("Makes every reflection (puddle and shield) brighter. 1 = the old brightness.")]
+    [Range(0.5f, 4f)] public float reflectionBoost = 1.8f;
+    [Tooltip("Seconds between Aguamenti and the first drops of the puddle.")]
+    public float puddleDelaySeconds = 1f;
+    [Tooltip("Seconds for the puddle to spread to full size.")]
+    public float puddleGrowSeconds = 3f;
+    public Color puddleColor = new Color(0.03f, 0.07f, 0.1f, 0.7f);
+    [Tooltip("How bright the snake looks in the puddle.")]
+    [Range(0f, 2f)] public float puddleBrightness = 0.8f;
+    public Color puddleTint = new Color(0.6f, 0.8f, 1f);
+    [Tooltip("Metres from the puddle after which the reflection is dim.")]
+    public float puddleFadeDistance = 7f;
+
+    [Header("Shield")]
+    [Range(0f, 2f)] public float shieldBrightness = 1f;
+    public Color shieldTint = new Color(0.85f, 0.92f, 1f);
+    public float shieldFadeDistance = 12f;
+    [Tooltip("0 = the shield reflects the snake as if it always faced you (the snake is always seen on the front). 1 = a real mirror, which shows the snake only when the shield is turned exactly right. Between = the shield's tilt still shifts the picture a little.")]
+    [Range(0f, 1f)] public float shieldTiltFollow = 0.3f;
+
+    [Header("Room box (the snake is only reflected where the real one is inside the room)")]
+    public Vector3 roomHalfSize = new Vector3(8f, 3.5f, 8f);
+    public float roomCenterHeight = 3.5f;
+
+    const int PuddleStencil = 1;
+    const int ShieldStencil = 2;
+    const float MaskScale = 0.85f;            // the stencil patch is smaller than the visible water, so the soft edge hides its hard edge
+    const float PuddleLift = 0.012f;         // water sits a hair above the floor
+
+    static readonly int ColorId = Shader.PropertyToID("_Color");
+    static readonly int PlaneId = Shader.PropertyToID("_Plane");
+    static readonly int ClipMinId = Shader.PropertyToID("_ClipMin");
+    static readonly int ClipMaxId = Shader.PropertyToID("_ClipMax");
+    static readonly int FadeId = Shader.PropertyToID("_FadeDistance");
+    static readonly int StencilId = Shader.PropertyToID("_StencilRef");
+    static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    static readonly int SelfLightId = Shader.PropertyToID("_SelfLight");
+
+    Material m_PuddleMaskMat, m_ShieldMaskMat, m_PuddleMirrorMat, m_ShieldMirrorMat, m_WaterMat;
+    GameObject m_PuddleMaskGo, m_WaterGo, m_ShieldMaskGo;
+    Mesh m_PuddleMesh, m_DiscMesh;
+    Renderer[] m_Parts;
+    Mesh[] m_PartMeshes;
+    bool[] m_IsEye;
+    MaterialPropertyBlock[] m_PuddleBlocks, m_ShieldBlocks;
+    float m_WetTime, m_Amount;
+    bool m_Ready;
+    Bounds m_Bounds;
+
+    // ---------------------------------------------------------------- set up
+
+    void Awake()
+    {
+        if (basilisk == null) basilisk = GetComponent<Basilisk>();
+        if (basilisk == null) basilisk = GetComponentInParent<Basilisk>();
+        if (room == null && basilisk != null) room = basilisk.room;
+        if (shield == null && basilisk != null) shield = basilisk.shield;
+        if (flames == null && room != null) flames = room.flames;
+
+        if (maskShader == null) maskShader = Shader.Find("SnakeRoom/StencilMask");
+        if (mirrorShader == null) mirrorShader = Shader.Find("SnakeRoom/MirrorSnake");
+        if (puddleShader == null) puddleShader = Shader.Find("SnakeRoom/PuddleWater");
+        if (basilisk == null || maskShader == null || mirrorShader == null || puddleShader == null)
+        {
+            Debug.LogWarning("[SnakeRoom] SnakeReflections: something is missing (Basilisk or a shader). Run SnakeRoom > Upgrade Room (Stage 3 - Reflections). Reflections are off.");
+            enabled = false;
+            return;
+        }
+
+        m_PuddleMaskMat = MakeMaterial(maskShader, PuddleStencil);
+        m_ShieldMaskMat = MakeMaterial(maskShader, ShieldStencil);
+        m_PuddleMirrorMat = MakeMaterial(mirrorShader, PuddleStencil);
+        m_ShieldMirrorMat = MakeMaterial(mirrorShader, ShieldStencil);
+        m_WaterMat = new Material(puddleShader) { name = "PuddleWater (runtime)" };
+
+        m_PuddleMesh = BuildPuddleMesh();
+        m_DiscMesh = BuildDiscMesh();
+
+        Transform parent = room != null ? room.transform : transform;
+        m_PuddleMaskGo = MakeObject("PuddleMask", parent, m_PuddleMesh, m_PuddleMaskMat);
+        m_WaterGo = MakeObject("PuddleWater", parent, m_PuddleMesh, m_WaterMat);
+        m_ShieldMaskGo = MakeObject("ShieldMirrorMask", parent, m_DiscMesh, m_ShieldMaskMat);
+        m_PuddleMaskGo.SetActive(false);
+        m_WaterGo.SetActive(false);
+        m_ShieldMaskGo.SetActive(false);
+
+        CollectParts();
+        m_Ready = true;
+    }
+
+    void OnDestroy()
+    {
+        foreach (var m in new[] { m_PuddleMaskMat, m_ShieldMaskMat, m_PuddleMirrorMat, m_ShieldMirrorMat, m_WaterMat })
+            if (m != null) Destroy(m);
+        if (m_PuddleMesh != null) Destroy(m_PuddleMesh);
+        if (m_DiscMesh != null) Destroy(m_DiscMesh);
+        if (m_PuddleMaskGo != null) Destroy(m_PuddleMaskGo);
+        if (m_WaterGo != null) Destroy(m_WaterGo);
+        if (m_ShieldMaskGo != null) Destroy(m_ShieldMaskGo);
+    }
+
+    static Material MakeMaterial(Shader shader, int stencil)
+    {
+        var m = new Material(shader) { name = shader.name + " (runtime " + stencil + ")" };
+        m.SetFloat(StencilId, stencil);
+        return m;
+    }
+
+    static GameObject MakeObject(string objectName, Transform parent, Mesh mesh, Material material)
+    {
+        var go = new GameObject(objectName);
+        go.transform.SetParent(parent, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var r = go.AddComponent<MeshRenderer>();
+        r.sharedMaterial = material;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        return go;       // no collider, no scripts: it is only a picture
+    }
+
+    // The snake's own renderers (head, body parts) and its eyes. Only their meshes are used: nothing is copied.
+    void CollectParts()
+    {
+        var parts = new List<Renderer>();
+        var eyes = new List<bool>();
+        if (basilisk.bodyRenderers != null)
+            foreach (var r in basilisk.bodyRenderers)
+                if (r != null && r.GetComponent<MeshFilter>() != null)
+                {
+                    parts.Add(r);
+                    eyes.Add(false);
+                }
+        foreach (var eye in new[] { basilisk.eyeLeft, basilisk.eyeRight })
+            if (eye != null && eye.GetComponent<Renderer>() != null && eye.GetComponent<MeshFilter>() != null)
+            {
+                parts.Add(eye.GetComponent<Renderer>());
+                eyes.Add(true);
+            }
+        m_Parts = parts.ToArray();
+        m_IsEye = eyes.ToArray();
+        m_PartMeshes = new Mesh[m_Parts.Length];
+        m_PuddleBlocks = new MaterialPropertyBlock[m_Parts.Length];
+        m_ShieldBlocks = new MaterialPropertyBlock[m_Parts.Length];
+        for (int i = 0; i < m_Parts.Length; i++)
+        {
+            m_PartMeshes[i] = m_Parts[i].GetComponent<MeshFilter>().sharedMesh;
+            m_PuddleBlocks[i] = new MaterialPropertyBlock();     // one each: nothing is shared between draw calls
+            m_ShieldBlocks[i] = new MaterialPropertyBlock();
+        }
+    }
+
+    // An uneven blob, radius about 1. uv.x = 0 in the middle and 1 at the edge (the water fades out towards the edge).
+    static Mesh BuildPuddleMesh()
+    {
+        const int N = 40;
+        var vertices = new Vector3[N + 1];
+        var uvs = new Vector2[N + 1];
+        var triangles = new List<int>();
+        vertices[0] = Vector3.zero;
+        uvs[0] = Vector2.zero;
+        for (int k = 0; k < N; k++)
+        {
+            float a = k * Mathf.PI * 2f / N;
+            float r = 1f + 0.12f * Mathf.Sin(3f * a + 1.3f) + 0.08f * Mathf.Sin(5f * a + 0.4f) + 0.04f * Mathf.Sin(7f * a);
+            vertices[k + 1] = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+            uvs[k + 1] = new Vector2(1f, 0f);
+        }
+        for (int k = 0; k < N; k++)
+        {
+            int a = k + 1, b = (k + 1) % N + 1;
+            triangles.AddRange(new[] { 0, a, b });          // the shaders do not cull, so the winding does not matter
+        }
+        var mesh = new Mesh { name = "Puddle" };
+        mesh.vertices = vertices;
+        mesh.uv = uvs;
+        mesh.triangles = triangles.ToArray();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    // A flat round disc, radius 1, facing up (+Y).
+    static Mesh BuildDiscMesh()
+    {
+        const int N = 32;
+        var vertices = new Vector3[N + 1];
+        var triangles = new List<int>();
+        vertices[0] = Vector3.zero;
+        for (int k = 0; k < N; k++)
+        {
+            float a = k * Mathf.PI * 2f / N;
+            vertices[k + 1] = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            triangles.AddRange(new[] { 0, k + 1, (k + 1) % N + 1 });
+        }
+        var mesh = new Mesh { name = "MirrorDisc" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles.ToArray();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    // ---------------------------------------------------------------- every frame
+
+    void LateUpdate()
+    {
+        if (!m_Ready)
+            return;
+        bool mirrors = mode == SnakeReflectionMode.RaysAndReflections;
+        bool puddleOn = UpdatePuddle(mirrors, out Vector3 puddleCentre);
+        bool shieldOn = UpdateShieldMask(mirrors, out Vector3 shieldCentre, out Vector3 shieldNormal);
+        if (!mirrors || basilisk == null || !basilisk.IsAwake)
+            return;
+
+        // The room's box, in world space (the snake is only reflected where it is inside the room).
+        Vector3 centre = (room != null ? room.transform.position : transform.position) + Vector3.up * roomCenterHeight;
+        Vector4 clipMin = centre - roomHalfSize;
+        Vector4 clipMax = centre + roomHalfSize;
+        m_Bounds = new Bounds(centre, roomHalfSize * 6f);
+
+        if (puddleOn)
+            DrawMirror(m_PuddleMirrorMat, m_PuddleBlocks, puddleCentre, Vector3.up, puddleBrightness, puddleTint, puddleFadeDistance, clipMin, clipMax);
+        if (shieldOn)
+            DrawMirror(m_ShieldMirrorMat, m_ShieldBlocks, shieldCentre, ShieldMirrorNormal(shieldCentre, shieldNormal), shieldBrightness, shieldTint, shieldFadeDistance, clipMin, clipMax);
+    }
+
+    // The direction the shield "mirrors" along. A real mirror turned 40 degrees away shows a place 80 degrees away, never the
+    // snake, so (stage 3 fix) the plane is mostly the "perfect" one: halfway between the direction to the snake and the
+    // direction to the player's head. Then the snake is always seen on the shield's front. shieldTiltFollow blends back
+    // towards the real tilt, so a tilted shield still shifts the picture a little.
+    Vector3 ShieldMirrorNormal(Vector3 centre, Vector3 realNormal)
+    {
+        Vector3 snake = (basilisk.eyeLeft.position + basilisk.eyeRight.position) * 0.5f;
+        Vector3 ideal = (snake - centre).normalized + (SnakeRoomUtil.PlayerHead() - centre).normalized;
+        if (ideal.sqrMagnitude < 0.0001f)
+            return realNormal;
+        ideal.Normalize();
+        Vector3 n = Vector3.Slerp(ideal, realNormal, shieldTiltFollow);
+        return n.sqrMagnitude < 0.0001f ? ideal : n.normalized;
+    }
+
+    // Grows the puddle after Aguamenti (the flames are out) and removes it when the room is reset. Returns true while the
+    // snake should be reflected in it.
+    bool UpdatePuddle(bool mirrors, out Vector3 centre)
+    {
+        float dt = Time.deltaTime;
+        bool wet = flames != null && flames.Extinguished;
+        m_WetTime = wet ? m_WetTime + dt : 0f;
+        bool grow = wet && m_WetTime >= puddleDelaySeconds;
+        m_Amount = Mathf.MoveTowards(m_Amount, grow ? 1f : 0f, dt / (grow ? Mathf.Max(0.1f, puddleGrowSeconds) : 0.5f));
+        float size = Mathf.SmoothStep(0f, 1f, m_Amount);
+
+        Vector3 point;
+        if (puddlePoint != null)
+            point = puddlePoint.position;
+        else if (room != null)
+            point = room.transform.TransformPoint(new Vector3(0f, 0f, -1.5f));
+        else
+            point = transform.position;
+        centre = new Vector3(point.x, point.y + PuddleLift, point.z);
+
+        bool visible = size > 0.01f;
+        m_WaterGo.SetActive(visible);
+        m_PuddleMaskGo.SetActive(visible && mirrors);
+        if (!visible)
+            return false;
+
+        m_WaterGo.transform.SetPositionAndRotation(centre, Quaternion.identity);
+        m_WaterGo.transform.localScale = Vector3.one * (puddleRadius * puddleSizeScale * size);
+        m_PuddleMaskGo.transform.SetPositionAndRotation(centre, Quaternion.identity);
+        m_PuddleMaskGo.transform.localScale = Vector3.one * (puddleRadius * puddleSizeScale * size * MaskScale);
+        Color water = puddleColor;
+        water.a *= waterOpacity * Mathf.Clamp01(size * 2f);
+        m_WaterMat.SetColor(ColorId, water);
+        return mirrors && size > 0.05f;
+    }
+
+    // The shield's mask: a thin round patch just in front of the shield's face (the face that looks at the snake).
+    bool UpdateShieldMask(bool mirrors, out Vector3 centre, out Vector3 normal)
+    {
+        centre = Vector3.zero;
+        normal = Vector3.up;
+        bool on = mirrors && shield != null && shield.IsPlaced && basilisk != null && basilisk.eyeLeft != null && basilisk.eyeRight != null;
+        m_ShieldMaskGo.SetActive(on);
+        if (!on)
+            return false;
+
+        Transform s = shield.transform;
+        Vector3 eye = (basilisk.eyeLeft.position + basilisk.eyeRight.position) * 0.5f;
+        normal = s.up;
+        if (Vector3.Dot(normal, eye - s.position) < 0f)
+            normal = -normal;                                  // the face that looks at the snake
+        float halfThickness = Mathf.Abs(s.lossyScale.y);       // the shield is a squashed cylinder: its face is this far from the middle
+        centre = s.position + normal * (halfThickness + 0.008f);
+        m_ShieldMaskGo.transform.SetPositionAndRotation(centre, Quaternion.FromToRotation(Vector3.up, normal));
+        m_ShieldMaskGo.transform.localScale = Vector3.one * (Mathf.Abs(s.lossyScale.x) * 0.5f * 0.97f);
+        return true;
+    }
+
+    // Draws the snake's parts again, flipped across the plane (point + normal).
+    void DrawMirror(Material material, MaterialPropertyBlock[] blocks, Vector3 planePoint, Vector3 normal,
+                    float brightness, Color tint, float fadeDistance, Vector4 clipMin, Vector4 clipMax)
+    {
+        normal.Normalize();
+        float d = -Vector3.Dot(normal, planePoint);
+        Matrix4x4 flip = ReflectionMatrix(normal, d);
+        var plane = new Vector4(normal.x, normal.y, normal.z, d);
+
+        var rp = new RenderParams(material);
+        rp.layer = 0;
+        rp.shadowCastingMode = ShadowCastingMode.Off;
+        rp.receiveShadows = false;
+        rp.worldBounds = m_Bounds;
+        for (int i = 0; i < m_Parts.Length; i++)
+        {
+            var part = m_Parts[i];
+            if (part == null || m_PartMeshes[i] == null || !part.enabled || !part.gameObject.activeInHierarchy)
+                continue;
+            var block = blocks[i];
+            block.SetColor(ColorId, PartColor(i) * tint * (brightness * reflectionBoost));
+            block.SetVector(PlaneId, plane);
+            block.SetVector(ClipMinId, clipMin);
+            block.SetVector(ClipMaxId, clipMax);
+            block.SetFloat(FadeId, fadeDistance);
+            rp.matProps = block;
+            Graphics.RenderMesh(rp, m_PartMeshes[i], 0, flip * part.localToWorldMatrix);
+        }
+    }
+
+    // The colour of a part right now: the same as the real one (so it turns grey with the snake).
+    Color PartColor(int i)
+    {
+        var mat = m_Parts[i].sharedMaterial;
+        if (mat == null)
+            return Color.black;
+        if (m_IsEye[i])
+            return mat.HasProperty(ColorId) ? mat.GetColor(ColorId) : Color.yellow;
+        Color baseColor = mat.HasProperty(BaseColorId) ? mat.GetColor(BaseColorId) : Color.gray;
+        Color self = mat.HasProperty(SelfLightId) ? mat.GetColor(SelfLightId) : Color.black;
+        return baseColor * 0.6f + self;
+    }
+
+    // Mirror across the plane  normal . x + d = 0   :   x' = x - 2 (normal . x + d) normal
+    static Matrix4x4 ReflectionMatrix(Vector3 n, float d)
+    {
+        var m = Matrix4x4.identity;
+        m.m00 = 1f - 2f * n.x * n.x; m.m01 = -2f * n.x * n.y;     m.m02 = -2f * n.x * n.z;     m.m03 = -2f * n.x * d;
+        m.m10 = -2f * n.y * n.x;     m.m11 = 1f - 2f * n.y * n.y; m.m12 = -2f * n.y * n.z;     m.m13 = -2f * n.y * d;
+        m.m20 = -2f * n.z * n.x;     m.m21 = -2f * n.z * n.y;     m.m22 = 1f - 2f * n.z * n.z; m.m23 = -2f * n.z * d;
+        return m;
+    }
+}

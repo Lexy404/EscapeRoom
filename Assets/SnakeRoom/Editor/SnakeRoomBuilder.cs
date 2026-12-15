@@ -236,6 +236,9 @@ public static class SnakeRoomBuilder
                 if (light.type == LightType.Directional)
                     light.enabled = false;
 
+        // ---------- fake reflections of the snake (puddle + shield); does nothing if the stage 3 shaders are not in the project
+        SnakeRoomUpgradeStage3.Setup(root.gameObject, null, "Build", false);
+
         // ---------- save as a prefab and finish
         PrefabUtility.SaveAsPrefabAssetAndConnect(root.gameObject, Folder + "/SnakeRoom.prefab", InteractionMode.AutomatedAction);
         AssetDatabase.SaveAssets();

@@ -19,13 +19,19 @@ public class ShieldTarget : SpellTarget
     public float messageSeconds = 6f;
     [Tooltip("The shield lands turned this many degrees away from the right direction, so the player has to aim it.")]
     public float startYawOffset = 40f;
-    [Tooltip("Size of the blue glow, as a fraction of the size it has in the scene (smaller = it hides less of the shield).")]
+    [Tooltip("No longer used (the glow is now a thin ring on the shield's rim, not a ball).")]
     public float glowSizeFactor = 0.35f;
+    [Tooltip("Brightness of the thin glow ring on the shield's rim.")]
+    [Range(0f, 2f)] public float rimBrightness = 0.8f;
+    [Tooltip("The rim turns to this colour as the snake gets closer to turning to stone.")]
+    public Color rimLockColor = new Color(1f, 0.85f, 0.3f);
 
     Vector3 m_HomePosition;
     Quaternion m_HomeRotation;
     bool m_Flying;
-    Vector3 m_GlowScale = Vector3.one;
+    Material m_GlowMat;
+    Color m_GlowBase = new Color(0.3f, 0.4f, 0.55f);
+    float m_RimProgress;
     float m_NextHint, m_MessageShownAt = -100f;
 
     public bool IsPlaced { get; private set; }
@@ -37,15 +43,85 @@ public class ShieldTarget : SpellTarget
     {
         m_HomePosition = transform.position;
         m_HomeRotation = transform.rotation;
-        if (glow != null)
+        SetUpRim();
+    }
+
+    // The old glow was a big squashed ball around the shield. Now the same object shows a thin ring on both faces,
+    // right at the shield's edge, so the shield itself (and its reflection) stays visible.
+    void SetUpRim()
+    {
+        if (glow == null)
+            return;
+        var filter = glow.GetComponent<MeshFilter>();
+        var rend = glow.GetComponent<Renderer>();
+        if (filter == null || rend == null)
+            return;
+        filter.sharedMesh = BuildRimMesh();
+        glow.transform.localPosition = Vector3.zero;
+        glow.transform.localRotation = Quaternion.identity;
+        glow.transform.localScale = Vector3.one;
+        m_GlowMat = rend.material;               // own copy
+        if (m_GlowMat.HasProperty("_Color"))
+            m_GlowBase = m_GlowMat.GetColor("_Color");
+        ApplyRim(0f);
+    }
+
+    // Drawn in the shield's own (squashed) space: the cylinder has radius 0.5 and its faces are at y = +1 and y = -1.
+    static Mesh BuildRimMesh()
+    {
+        const int N = 48;
+        const float outer = 0.5f, inner = 0.43f, y = 1.25f;
+        var vertices = new Vector3[N * 4];
+        var triangles = new System.Collections.Generic.List<int>();
+        for (int k = 0; k < N; k++)
         {
-            m_GlowScale = glow.transform.localScale * glowSizeFactor;
-            glow.transform.localScale = m_GlowScale;
+            float a = k * Mathf.PI * 2f / N;
+            float cx = Mathf.Cos(a), sz = Mathf.Sin(a);
+            vertices[k] = new Vector3(cx * outer, y, sz * outer);
+            vertices[N + k] = new Vector3(cx * inner, y, sz * inner);
+            vertices[2 * N + k] = new Vector3(cx * outer, -y, sz * outer);
+            vertices[3 * N + k] = new Vector3(cx * inner, -y, sz * inner);
         }
+        for (int face = 0; face < 2; face++)
+        {
+            int o = face * 2 * N, i = o + N;
+            for (int k = 0; k < N; k++)
+            {
+                int n = (k + 1) % N;
+                // both windings, so it shows whatever the material's culling is
+                triangles.AddRange(new[] { o + k, i + k, o + n, o + n, i + k, i + n });
+                triangles.AddRange(new[] { o + k, o + n, i + k, o + n, i + n, i + k });
+            }
+        }
+        var mesh = new Mesh { name = "ShieldRim" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles.ToArray();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    void ApplyRim(float progress)
+    {
+        if (m_GlowMat == null)
+            return;
+        Color c = Color.Lerp(m_GlowBase, rimLockColor, Mathf.Clamp01(progress)) * rimBrightness;
+        c *= 0.85f + 0.15f * Mathf.Sin(Time.time * 3f);        // a gentle pulse
+        c.a = 1f;
+        m_GlowMat.SetColor("_Color", c);
+    }
+
+    /// <summary>Switches the rim glow off for good (until a reset): called when the snake has turned to stone.</summary>
+    public void HideGlow()
+    {
+        m_RimProgress = 0f;
+        if (glow != null)
+            glow.SetActive(false);
     }
 
     void Update()
     {
+        if (glow != null && glow.activeSelf)
+            ApplyRim(m_RimProgress);
         // A gentle reminder, in case the player does not know what to do next.
         if (IsPlaced && !IsAiming && Time.time >= m_NextHint)
         {
@@ -122,8 +198,7 @@ public class ShieldTarget : SpellTarget
             Quaternion target = Quaternion.FromToRotation(toEye, outDirection) * placePoint.rotation;     // turns by the full angle: what you see is how far off the light is
             transform.rotation = Quaternion.Slerp(transform.rotation, target, 1f - Mathf.Exp(-8f * Time.deltaTime));
         }
-        if (glow != null)
-            glow.transform.localScale = m_GlowScale * (1f + 0.5f * Mathf.Clamp01(progress));
+        m_RimProgress = progress;
     }
 
     public void ResetState()
@@ -133,8 +208,7 @@ public class ShieldTarget : SpellTarget
         IsPlaced = false;
         IsAiming = false;
         transform.SetPositionAndRotation(m_HomePosition, m_HomeRotation);
-        if (glow != null)
-            glow.transform.localScale = m_GlowScale;
+        m_RimProgress = 0f;
         if (glow != null)
             glow.SetActive(false);
         m_MessageShownAt = -100f;

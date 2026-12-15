@@ -113,7 +113,8 @@ public static class SnakeRoomUtil
     }
 
     const float MaxSpellDistance = 30f;
-    const float AimForgivenessDegrees = 15f;   // a spell may be cast this far off the target and still hit it (not the shield aiming)
+    const float AimForgivenessDegrees = 15f;
+    const float FireBowlForgivenessDegrees = 18f;   // the fire bowl: aim at the flame, up to this far off is still a hit   // a spell may be cast this far off the target and still hit it (not the shield aiming)
 
     /// <summary>
     /// What the spell hits: first an exact ray; if that misses every target, the target closest to the aim line
@@ -129,18 +130,24 @@ public static class SnakeRoomUtil
         }
 
         SpellTarget best = null;
-        float bestAngle = AimForgivenessDegrees;
+        float bestAngle = 180f;
         foreach (var candidate in SpellTarget.All)
         {
             if (!candidate.Targetable)
                 continue;
             Vector3 center = candidate.AimCenter;
+            float limit = AimForgivenessDegrees;
+            if (candidate is FireBowl bowl)
+            {
+                center = bowl.AimPoint;
+                limit = FireBowlForgivenessDegrees;
+            }
             Vector3 toTarget = center - origin;
             float distance = toTarget.magnitude;
             if (distance > MaxSpellDistance || distance < 0.01f)
                 continue;
             float angle = Vector3.Angle(direction, toTarget);
-            if (angle >= bestAngle || !CanSee(origin, toTarget / distance, distance, candidate))
+            if (angle >= bestAngle || angle >= limit || !CanSee(origin, toTarget / distance, distance, candidate))
                 continue;
             best = candidate;
             bestAngle = angle;

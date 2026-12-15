@@ -791,6 +791,8 @@ public class Basilisk : MonoBehaviour
     {
         m_Stone = true;
         SetAllBeams(false);
+        if (shield != null)
+            shield.HideGlow();                   // the shield's rim glow goes out when the snake is stone
         eyeLeft.gameObject.SetActive(false);     // stone eyes do not glow
         eyeRight.gameObject.SetActive(false);
         Tint(1f);

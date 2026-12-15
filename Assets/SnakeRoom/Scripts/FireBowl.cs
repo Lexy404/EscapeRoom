@@ -13,6 +13,9 @@ public class FireBowl : SpellTarget
 
     public bool IsLit => m_TimeLeft > 0f;
 
+    /// <summary>Where the spell aims at: the flame (not the middle of the stone base, which is lower and made the aim too strict).</summary>
+    public Vector3 AimPoint => lookPoint != null ? lookPoint.position : transform.position + Vector3.up * 1.2f;
+
     /// <summary>Was the fire lit at least once in this attempt? (The green flames can only be put out after that.)</summary>
     public bool WasLit { get; private set; }
 
