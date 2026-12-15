@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 
 /// <summary>
-/// The Devil's Snare fights back: while the player is inside the zone, one vine after another reaches out of the walls
+/// The Devil's Snare fights back: one vine waits right behind the first curtain, and in the zone further in one after another reaches out of the walls
 /// for their left hand (the right one holds the wand). Light does not stop it on its way; once it has coiled round the
 /// wrist it holds the player, and then the Lumos beam on it within <see cref="escapeSeconds"/> makes it let
 /// go; otherwise it jerks them up against the ceiling, vines overgrow their view, and they come to at <see cref="sendBackTo"/> with all
@@ -19,10 +19,13 @@ public class SnareGrabber : MonoBehaviour
     [SerializeField] private Vector3[] roots;
     [SerializeField] private Vector3[] rootNormals;
 
+    [Tooltip("The stretch right behind the first curtain (head inside this box): here one vine attacks, once per run.")]
+    [SerializeField] private Bounds firstZone;
+
     [Header("Timing (s)")]
     [Tooltip("How long the very first vine takes to reach the hand: a little slower, so the player sees it coming.")]
-    [SerializeField] private float firstReachSeconds = 0.9f;
-    [SerializeField] private float reachSeconds = 0.65f;
+    [SerializeField] private float firstReachSeconds = 0.45f;
+    [SerializeField] private float reachSeconds = 0.35f;
     [SerializeField] private float firstDelay = 0.2f;
     [SerializeField] private Vector2 pause = new Vector2(1f, 2.2f);
     [Tooltip("Nobody runs past: however fast the player goes, the vine has the hand by the time they get this far (local x).")]
@@ -37,13 +40,11 @@ public class SnareGrabber : MonoBehaviour
 
     [Header("Caught")]
     [SerializeField] private Transform sendBackTo;
-    [SerializeField] private float coilSeconds = 0.4f;
+    [SerializeField] private float coilSeconds = 0.22f;
     [Tooltip("From the moment it has the hand: the last chance to light it.")]
     [SerializeField] private float escapeSeconds = 3f;
-    [Tooltip("The stone above the zone (local height): the player ends up pinned under it.")]
-    [SerializeField] private float ceiling = 3.2f;
-    [Tooltip("Where the ceiling is that high: from..to along x (local).")]
-    [SerializeField] private Vector2[] vaults;
+    [Tooltip("Where the player ends up pinned under the stone: x, y = from..to along x, z = height of the ceiling (local).")]
+    [SerializeField] private Vector3[] vaults;
     [SerializeField] private IntroSequence.Snatch snatch = new IntroSequence.Snatch { lift = 0.3f, pinned = 0.45f, dark = 2f };
     [SerializeField] private DevilsSnare[] regrown;
 
@@ -67,7 +68,9 @@ public class SnareGrabber : MonoBehaviour
     int m_Root;
     float m_Reach, m_Coil, m_Fear, m_Lit, m_Time, m_Wait, m_NextHaptic, m_Seed;
     bool m_HasAttacked, m_Withdrawn;
-    float m_StartX;
+    bool m_FirstDone; // the attack behind the first curtain is over
+    float m_Ceiling; // above the player it is dragging off
+    float m_StartX, m_RunTo;
     Vector3 m_Wrist, m_WristAxis;
     Transform m_Pulled; // the head of the player it is dragging off
     Vector3 m_From, m_FromNormal; // where the vine comes out
@@ -145,7 +148,8 @@ public class SnareGrabber : MonoBehaviour
                 if (m_Reach <= 0f)
                 {
                     m_Phase = Phase.Waiting;
-                    m_Wait = Random.Range(pause.x, pause.y);
+                    // After the one behind the first curtain the next stretch starts afresh.
+                    m_Wait = InFirstZone(head) ? firstDelay : Random.Range(pause.x, pause.y);
                 }
                 break;
         }
@@ -195,9 +199,13 @@ public class SnareGrabber : MonoBehaviour
 
     // ---------------------------------------------------------------- attack
 
+    bool InFirstZone(Transform head) => firstZone.Contains(transform.InverseTransformPoint(head.position));
+
+    bool InZone(Transform head) => zone.Contains(transform.InverseTransformPoint(head.position)) || (!m_FirstDone && InFirstZone(head));
+
     void Wait(Transform head)
     {
-        if (m_Withdrawn || !zone.Contains(transform.InverseTransformPoint(head.position)) || (m_Sequence != null && !m_Sequence.InDungeon))
+        if (m_Withdrawn || !InZone(head) || (m_Sequence != null && !m_Sequence.InDungeon))
             return;
         m_Wait -= Time.deltaTime;
         if (m_Wait > 0f || !PickRoot(head))
@@ -208,6 +216,7 @@ public class SnareGrabber : MonoBehaviour
         m_From = roots[m_Root];
         m_FromNormal = rootNormals[m_Root];
         m_StartX = transform.InverseTransformPoint(head.position).x;
+        m_RunTo = InFirstZone(head) ? firstZone.min.x : runLimit;
     }
 
     /// <summary>A spot on a wall near the hand that the player can see without turning round.</summary>
@@ -217,8 +226,12 @@ public class SnareGrabber : MonoBehaviour
         float bestScore = float.MaxValue;
         var forward = Vector3.ProjectOnPlane(transform.InverseTransformDirection(head.forward), Vector3.up).normalized;
         var eye = transform.InverseTransformPoint(head.position);
+        bool first = InFirstZone(head);
         for (int i = 0; i < roots.Length; i++)
         {
+            // The next curtain may still be closed: not through it.
+            if (first != roots[i].x > firstZone.min.x)
+                continue;
             float distance = Vector3.Distance(roots[i], m_Wrist);
             var direction = Vector3.ProjectOnPlane(roots[i] - eye, Vector3.up).normalized;
             float facing = Vector3.Dot(forward, direction);
@@ -241,7 +254,7 @@ public class SnareGrabber : MonoBehaviour
     {
         m_Time += Time.deltaTime / (m_HasAttacked ? reachSeconds : firstReachSeconds);
         // Running for it only makes the vine faster.
-        float way = runLimit - m_StartX;
+        float way = m_RunTo - m_StartX;
         if (way < -0.3f)
             m_Time = Mathf.Max(m_Time, (transform.InverseTransformPoint(head.position).x - m_StartX) / way);
         // Creeps up, hesitates in front of the hand, then strikes.
@@ -259,7 +272,7 @@ public class SnareGrabber : MonoBehaviour
 
         // Light does nothing to it yet: only the vine that has the hand can be driven off.
         bool outOfReach = Vector3.Distance(roots[m_Root], m_Wrist) > maxLength
-            || !zone.Contains(transform.InverseTransformPoint(head.position));
+            || !InZone(head);
         if (outOfReach)
         {
             Flee();
@@ -287,6 +300,7 @@ public class SnareGrabber : MonoBehaviour
     {
         m_Phase = Phase.Holding;
         m_HasAttacked = true;
+        m_FirstDone |= InFirstZone(head);
         m_Reach = 1f;
         m_Lit = m_Fear = 0f;
         m_Voice.pitch = 0.8f;
@@ -329,7 +343,7 @@ public class SnareGrabber : MonoBehaviour
         m_Coil = 1f;
         m_Fear = 0f;
         var eye = transform.InverseTransformPoint(head.position);
-        var target = new Vector3(NearestVault(eye.x), ceiling - PinnedGap, Mathf.Clamp(eye.z, zone.center.z - 0.3f, zone.center.z + 0.3f));
+        var target = new Vector3(NearestVault(eye.x, out m_Ceiling), m_Ceiling - PinnedGap, Mathf.Clamp(eye.z, zone.center.z - 0.3f, zone.center.z + 0.3f));
         target.y = Mathf.Max(target.y, eye.y);
         m_Pulled = head;
         m_Voice.pitch = 0.7f;
@@ -341,8 +355,9 @@ public class SnareGrabber : MonoBehaviour
             StartOver();
     }
 
-    float NearestVault(float x)
+    float NearestVault(float x, out float height)
     {
+        height = 0f;
         float best = x, bestDistance = float.MaxValue;
         foreach (var vault in vaults)
         {
@@ -351,6 +366,7 @@ public class SnareGrabber : MonoBehaviour
             {
                 bestDistance = Mathf.Abs(inside - x);
                 best = inside;
+                height = vault.z;
             }
         }
         return best;
@@ -385,6 +401,7 @@ public class SnareGrabber : MonoBehaviour
         m_Shroud.Hide();
         m_Pulled = null;
         m_Phase = Phase.Waiting;
+        m_FirstDone = false;
         m_Reach = m_Coil = 0f;
         m_Wait = firstDelay;
         foreach (var snare in regrown)
@@ -423,7 +440,10 @@ public class SnareGrabber : MonoBehaviour
         m_Mesh.normals = m_Normals;
         m_Mesh.uv = m_UVs;
         m_Mesh.triangles = triangles;
-        m_Mesh.bounds = new Bounds(zone.center, zone.size + Vector3.one * 2f);
+        var bounds = zone;
+        bounds.Encapsulate(firstZone);
+        bounds.Expand(2f);
+        m_Mesh.bounds = bounds;
         GetComponent<MeshFilter>().sharedMesh = m_Mesh;
     }
 
@@ -435,7 +455,7 @@ public class SnareGrabber : MonoBehaviour
             float move = 10f * Time.deltaTime;
             var outwards = Vector3.ProjectOnPlane(m_Wrist - transform.InverseTransformPoint(m_Pulled.position), Vector3.up).normalized;
             var anchor = m_Wrist + outwards * 0.45f;
-            anchor.y = ceiling;
+            anchor.y = m_Ceiling;
             anchor.z = Mathf.Clamp(anchor.z, zone.min.z + 0.25f, zone.max.z - 0.25f);
             m_From = Vector3.MoveTowards(m_From, anchor, move);
             m_FromNormal = Vector3.MoveTowards(m_FromNormal, Vector3.down, move);
@@ -523,6 +543,7 @@ public class SnareGrabber : MonoBehaviour
         Gizmos.matrix = transform.localToWorldMatrix;
         Gizmos.color = new Color(1f, 0.3f, 0.2f);
         Gizmos.DrawWireCube(zone.center, zone.size);
+        Gizmos.DrawWireCube(firstZone.center, firstZone.size);
         for (int i = 0; roots != null && i < roots.Length; i++)
             Gizmos.DrawLine(roots[i], roots[i] + rootNormals[i] * 0.2f);
     }

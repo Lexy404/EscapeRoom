@@ -104,6 +104,8 @@ public static class Flora
     /// <summary>
     /// A mushroom growing along <paramref name="up"/> (use the wall normal for mushrooms on tunnel walls).
     /// Stem and cap go to separate builders so they can use different materials (or the same one).
+    /// The UVs fit the gradient textures T_Mushroom and T_MushroomGlow: x = variation from mushroom to mushroom,
+    /// y = 0..0.45 from the foot to the top of the stem, 0.52..1 from the top of the cap over its rim to the gills.
     /// </summary>
     public static void AddMushroom(MeshBuilder caps, MeshBuilder stems, Vector3 basePos, Vector3 up, float size, System.Random rng)
     {
@@ -117,16 +119,28 @@ public static class Flora
         var p0 = basePos - axis * size * 0.1f;
         var p1 = basePos + axis * height * 0.5f + bend;
         var p2 = basePos + axis * height;
+        float shade = Mathf.Repeat(basePos.x * 7.3f + basePos.y * 5.1f + basePos.z * 3.7f, 1f) * 0.9f + 0.05f;
+        int firstStem = stems.VertexCount;
         stems.AddTube(new[] { p0, p1, p2 }, new[] { stemRadius * 1.15f, stemRadius, stemRadius * 0.85f }, 6, 1f);
+        for (int i = firstStem; i < stems.VertexCount; i++)
+            stems.uvs[i] = new Vector2(shade, (i - firstStem) / 7 * 0.22f + 0.005f);
 
         var capRot = Quaternion.FromToRotation(Vector3.up, axis) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
         float capR = size * Mathf.Lerp(0.45f, 0.7f, (float)rng.NextDouble());
+        int firstCap = caps.VertexCount;
         caps.AddBlob(p2 + axis * capR * 0.12f, new Vector3(capR, capR * Mathf.Lerp(0.35f, 0.6f, (float)rng.NextDouble()), capR),
-            capRot, 0.12f, rng.Next(1000), 4, 8);
+            capRot, 0.12f, rng.Next(1000), CapRings, 8);
+        for (int i = firstCap; i < caps.VertexCount; i++)
+            caps.uvs[i] = new Vector2(shade, Mathf.Lerp(0.52f, 0.98f, caps.uvs[i].y));
     }
 
-    /// <summary>A cluster of 3..7 mushrooms of similar size around a point.</summary>
-    public static void AddMushroomCluster(MeshBuilder caps, MeshBuilder stems, Vector3 center, Vector3 up, float size, float spread, System.Random rng)
+    const int CapRings = 4;
+
+    /// <summary>Moves a mushroom's foot onto the surface it grows from and gives the direction it grows in; false = nothing to stand on.</summary>
+    public delegate bool Seat(ref Vector3 foot, ref Vector3 up);
+
+    /// <summary>A cluster of 3..7 mushrooms of similar size around a point; <paramref name="seat"/> puts each one on the surface.</summary>
+    public static void AddMushroomCluster(MeshBuilder caps, MeshBuilder stems, Vector3 center, Vector3 up, float size, float spread, System.Random rng, Seat seat = null)
     {
         int count = 3 + rng.Next(5);
         var t1 = MeshBuilder.AnyPerpendicular(up);
@@ -136,7 +150,10 @@ public static class Flora
             float a = (float)rng.NextDouble() * Mathf.PI * 2f;
             float r = spread * Mathf.Sqrt((float)rng.NextDouble());
             var p = center + (t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a)) * r;
-            AddMushroom(caps, stems, p, up, size * Mathf.Lerp(0.5f, 1.2f, (float)rng.NextDouble()), rng);
+            float own = size * Mathf.Lerp(0.5f, 1.2f, (float)rng.NextDouble());
+            var growth = up;
+            if (seat == null || seat(ref p, ref growth))
+                AddMushroom(caps, stems, p, growth, own, rng);
         }
     }
 

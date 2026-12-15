@@ -298,6 +298,16 @@ public class FallChute : MonoBehaviour
             return wall.Raycast(new Ray(origin, dir), out hit, s.radius * 3f);
         }
 
+        // The wall bends away between the mushrooms of a cluster: each one is put on it by itself.
+        bool OnWall(ref Vector3 foot, ref Vector3 up)
+        {
+            if (!wall.Raycast(new Ray(foot + up * 0.25f, -up), out var hit, 0.6f))
+                return false;
+            foot = hit.point;
+            up = (up + hit.normal).normalized;
+            return true;
+        }
+
         if (glowCount > 0)
         {
             for (float d = 0.8f; d < Length - 0.8f; d += Mathf.Lerp(0.35f, 0.9f, (float)rng.NextDouble()))
@@ -307,7 +317,7 @@ public class FallChute : MonoBehaviour
                 var mb = glow[rng.Next(glowCount)];
                 bool big = rng.NextDouble() < 0.15;
                 float size = big ? Mathf.Lerp(0.12f, 0.18f, (float)rng.NextDouble()) : Mathf.Lerp(0.05f, 0.1f, (float)rng.NextDouble());
-                Flora.AddMushroomCluster(mb, mb, hit.point, hit.normal, size, big ? 0.3f : 0.2f, rng);
+                Flora.AddMushroomCluster(mb, mb, hit.point, hit.normal, size, big ? 0.3f : 0.2f, rng, OnWall);
             }
         }
 

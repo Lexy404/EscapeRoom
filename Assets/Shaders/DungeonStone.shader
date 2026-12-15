@@ -13,6 +13,11 @@
 // box-projected in the object's space in metres (_WearTile), so it needs no UVs: old furniture.
 // _BumpMap (needs mesh UVs) adds relief, _GlossMask = 1 takes the gloss from the albedo's alpha: bare iron and
 // scratches shine, rust stays matt (wrought iron, the cauldron).
+// _GrimeMap (R cracks, G dirt, B moss height, A light/dark detail, 0.5 = neutral) ages walls, floor and ceiling. It is
+// projected in the dungeon's space with a tile of its own (_GrimeTile) and shifted from wall to wall, so it does not
+// repeat with the masonry (with _UseMeshUV it follows the mesh's UVs, taken as metres). _MossLevel = how much moss, _MossLow = how much more of it near the floor.
+// _Dust lays a layer of dust on whatever faces up (furniture), patchy after the dirt of _GrimeMap (box-projected in the
+// object's space with _GrimeTile, so it stays put on things that move).
 // SRP-Batcher compatible and single-pass-instanced stereo safe (Quest).
 Shader "EscapeRoom/DungeonStone"
 {
@@ -37,6 +42,19 @@ Shader "EscapeRoom/DungeonStone"
         _WearStrength ("Wear strength", Range(0, 1)) = 0
         _WearColor ("Raw wood colour", Color) = (0.36, 0.26, 0.17, 1)
         _WearDark ("Dirt darkening", Range(0, 1)) = 0.7
+        [NoScaleOffset] _GrimeMap ("Grime map (R cracks, G dirt, B moss, A detail)", 2D) = "black" {}
+        _GrimeStrength ("Grime strength (0 = clean)", Range(0, 1)) = 0
+        _GrimeTile ("Grime tile size (m)", Float) = 3.7
+        _DirtColor ("Dirt colour", Color) = (0.3, 0.24, 0.17, 1)
+        _MossDark ("Moss colour, dark", Color) = (0.06, 0.1, 0.03, 1)
+        _MossLight ("Moss colour, light", Color) = (0.3, 0.42, 0.14, 1)
+        _MossLevel ("Moss amount", Range(0, 1)) = 0.35
+        _MossLow ("More moss near the floor", Range(0, 1)) = 0
+        _Dust ("Dust on surfaces facing up (needs the grime map)", Range(0, 1)) = 0
+        _DustAbove ("No dust below this height (m), e.g. inside a cupboard", Float) = -100
+        [Toggle] _DustFlat ("Dust only on level surfaces", Float) = 0
+        _DustFilm ("Thin film of dust on all sides (bottles)", Range(0, 1)) = 0
+        _DustColor ("Dust colour", Color) = (0.5, 0.47, 0.42, 1)
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src blend", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst blend", Float) = 0
         [Enum(Off, 0, On, 1)] _ZWrite ("ZWrite", Float) = 1
@@ -68,6 +86,18 @@ Shader "EscapeRoom/DungeonStone"
             half _GlossMask;
             half _BumpScale;
             half _SelfLightTex;
+            half _GrimeStrength;
+            float _GrimeTile;
+            half4 _DirtColor;
+            half4 _MossDark;
+            half4 _MossLight;
+            half _MossLevel;
+            half _MossLow;
+            half _Dust;
+            float _DustAbove;
+            half _DustFlat;
+            half _DustFilm;
+            half4 _DustColor;
         CBUFFER_END
         float4x4 _DungeonWorldToLocal;
         ENDHLSL
@@ -93,6 +123,8 @@ Shader "EscapeRoom/DungeonStone"
             TEXTURE2D(_EmissionMap);
             TEXTURE2D(_WearMap);
             SAMPLER(sampler_WearMap);
+            TEXTURE2D(_GrimeMap);
+            SAMPLER(sampler_GrimeMap);
             TEXTURE2D(_BumpMap);
             SAMPLER(sampler_BumpMap);
 
@@ -113,6 +145,7 @@ Shader "EscapeRoom/DungeonStone"
                 float3 positionWS : TEXCOORD3;
                 half3 normalWS : TEXCOORD4;
                 float2 wearUV : TEXCOORD5;
+                float3 grimeUV : TEXCOORD6; // z = height above the floor (m)
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -134,6 +167,29 @@ Shader "EscapeRoom/DungeonStone"
                 float3 n = abs(mul((float3x3)_DungeonWorldToLocal, normalWS));
                 float2 uv = n.x >= n.y && n.x >= n.z ? p.zy : (n.y >= n.z ? p.xz : p.xy);
                 return uv / max(_TileSize, 0.01);
+            }
+
+            // The grime's own projection; the distance of the wall from the origin shifts it, so no two walls look alike.
+            float3 GrimeUV(float3 positionWS, float3 normalWS)
+            {
+                float3 p = mul(_DungeonWorldToLocal, float4(positionWS, 1.0)).xyz;
+                float3 n = abs(mul((float3x3)_DungeonWorldToLocal, normalWS));
+                float3 uv = n.x >= n.y && n.x >= n.z ? p.zyx : (n.y >= n.z ? p.xzy : p.xyz);
+                return float3(uv.xy / max(_GrimeTile, 0.01) + float2(0.37, 0.0) * round(uv.z * 5.0), p.y);
+            }
+
+            half3 Grime(half3 albedo, float3 grimeUV)
+            {
+                half4 grime = SAMPLE_TEXTURE2D(_GrimeMap, sampler_GrimeMap, grimeUV.xy);
+                half cut = 0.95 - 0.55 * _MossLevel - 0.3 * _MossLow * saturate(1.0 - grimeUV.z * 0.8);
+                half moss = smoothstep(cut - 0.05, cut + 0.06, grime.b) * _GrimeStrength;
+                half detail = grime.a * 2.0;
+                half3 c = lerp(albedo, albedo * _DirtColor.rgb, grime.g * _GrimeStrength);
+                c *= lerp(1.0, detail, 0.45 * _GrimeStrength);
+                c *= 1.0 - 0.93 * grime.r * _GrimeStrength;
+                // Thin at the edge of a patch, thick and lighter in the middle.
+                half3 green = lerp(_MossDark.rgb, _MossLight.rgb, saturate(grime.a * 1.5 - 0.5 + (grime.b - cut) * 1.6)) * lerp(0.7, 1.3, grime.a);
+                return lerp(c, green, moss * 0.94);
             }
 
             // Normal map without mesh tangents: the tangent frame comes from how position and UV change on screen.
@@ -166,6 +222,11 @@ Shader "EscapeRoom/DungeonStone"
                     : (_DungeonSpace > 0.5 ? DungeonUV(pos.positionWS, normalWS) : BoxUV(input.positionOS.xyz, input.normalOS, _TileSize));
                 output.uv = uv * _BaseMap_ST.xy + _BaseMap_ST.zw;
                 output.wearUV = BoxUV(input.positionOS.xyz, input.normalOS, _WearTile);
+                output.grimeUV = GrimeUV(pos.positionWS, normalWS);
+                if (_UseMeshUV > 0.5) // custom meshes: their UVs are in metres
+                    output.grimeUV.xy = input.uv / max(_GrimeTile, 0.01);
+                if (_Dust > 0.001)
+                    output.grimeUV.xy = BoxUV(input.positionOS.xyz, input.normalOS, _GrimeTile);
 
                 Light mainLight = GetMainLight();
                 output.lighting = mainLight.color * saturate(dot(normalWS, mainLight.direction)) + SampleSH(normalWS);
@@ -183,15 +244,28 @@ Shader "EscapeRoom/DungeonStone"
                     albedo.rgb *= 1.0 - wear.g * _WearDark;
                     albedo.rgb = lerp(albedo.rgb, _WearColor.rgb, wear.r);
                 }
+                if (_GrimeStrength > 0.001)
+                    albedo.rgb = Grime(albedo.rgb, input.grimeUV);
                 half3 normalWS = normalize(input.normalWS);
+                half dust = 0.0;
+                if (_Dust > 0.001)
+                {
+                    half2 patches = SAMPLE_TEXTURE2D(_GrimeMap, sampler_GrimeMap, input.grimeUV.xy).ga;
+                    half up = normalWS.y;
+                    half lies = (_DustFlat > 0.5 ? smoothstep(0.94, 0.98, up) : smoothstep(0.35, 0.95, up)) * (1.0 - 0.8 * patches.x) * lerp(0.55, 1.2, patches.y) + (_DustFlat > 0.5 ? 0.0 : 0.08 * saturate(up + 0.6));
+                    lies += _DustFilm * (1.0 - 0.6 * patches.x) * lerp(0.5, 1.3, patches.y);
+                    dust = saturate(lies * _Dust) * step(_DustAbove, input.grimeUV.z);
+                    albedo.rgb = lerp(albedo.rgb, _DustColor.rgb * lerp(0.75, 1.25, patches.y), dust);
+                    albedo.a = lerp(albedo.a, 1.0, dust); // dusty glass is less clear
+                }
                 if (_BumpScale > 0.001)
                     normalWS = BumpedNormal(normalWS, input.positionWS, input.uv);
                 half falloff, beam;
                 half3 wand = WandLight(input.positionWS, normalWS, falloff, beam);
                 half3 color = albedo.rgb * (input.lighting + wand)
-                    + _SelfLight.rgb * lerp(1.0, (albedo.r + albedo.g + albedo.b) * 1.5, _SelfLightTex);
+                    + (1.0 - dust) * _SelfLight.rgb * lerp(1.0, (albedo.r + albedo.g + albedo.b) * 1.5, _SelfLightTex);
                 if (_EmissionStrength > 0.001)
-                    color += SAMPLE_TEXTURE2D(_EmissionMap, sampler_BaseMap, input.uv).rgb * _EmissionStrength;
+                    color += SAMPLE_TEXTURE2D(_EmissionMap, sampler_BaseMap, input.uv).rgb * (_EmissionStrength * (1.0 - dust));
                 if (_Gloss > 0.001)
                 {
                     // A highlight of the wand's light, for metal.
@@ -200,7 +274,7 @@ Shader "EscapeRoom/DungeonStone"
                     float3 l = toLight * rsqrt(d2);
                     float3 v = normalize(GetWorldSpaceViewDir(input.positionWS));
                     half nh = saturate(dot(normalWS, normalize(l + v)));
-                    color += _WandLightColor.rgb * (_Gloss * lerp(1.0, albedo.a, _GlossMask) * pow(nh, _GlossPower) * (falloff / (1.0 + d2 * 0.3) + beam));
+                    color += _WandLightColor.rgb * (_Gloss * (1.0 - dust) * lerp(1.0, albedo.a, _GlossMask) * pow(nh, _GlossPower) * (falloff / (1.0 + d2 * 0.3) + beam));
                 }
                 // Vines and wrought iron hang in the middle of the candles: they catch the light from all sides.
                 if (_GlossMask > 0.5)
