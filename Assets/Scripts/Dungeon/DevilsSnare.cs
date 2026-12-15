@@ -208,7 +208,7 @@ public class DevilsSnare : MonoBehaviour
             if ((p - WandLighting.Position).sqrMagnitude > maxDistance * maxDistance)
                 continue;
             float light = WandLighting.BeamIllumination(p);
-            if (light > best && (shield == null || !shield.Blocks(WandLighting.Position, p)))
+            if (light > best && (shield == null || !shield.Blocks(WandLighting.Position, p)) && !LightBarrier.Hides(p))
                 best = light;
         }
         return best;

@@ -44,7 +44,9 @@ public class HiddenInscription : MonoBehaviour
         {
             float k = n == 1 ? 0.5f : (float)i / (n - 1);
             var p = transform.TransformPoint(new Vector3(0f, (k - 0.5f) * height / Mathf.Max(transform.lossyScale.y, 1e-4f), 0f));
-            best = Mathf.Max(best, WandLighting.BeamIllumination(p));
+            float light = WandLighting.BeamIllumination(p);
+            if (light > best && !LightBarrier.Hides(p))
+                best = light;
         }
         m_Lit = best >= threshold ? m_Lit + Time.deltaTime : Mathf.Max(0f, m_Lit - Time.deltaTime * 0.5f);
         if (m_Lit >= secondsToRead)

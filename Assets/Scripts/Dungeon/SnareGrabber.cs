@@ -4,8 +4,8 @@ using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 
 /// <summary>
 /// The Devil's Snare fights back: while the player is inside the zone, one vine after another reaches out of the walls
-/// for their left hand (the right one holds the wand). The Lumos beam on the vine drives it back; if it gets to the
-/// hand it coils round the wrist and holds the player. Light on it within <see cref="escapeSeconds"/> still makes it let
+/// for their left hand (the right one holds the wand). Light does not stop it on its way; once it has coiled round the
+/// wrist it holds the player, and then the Lumos beam on it within <see cref="escapeSeconds"/> makes it let
 /// go; otherwise it jerks them up against the ceiling, vines overgrow their view, and they come to at <see cref="sendBackTo"/> with all
 /// <see cref="regrown"/> vines back in place.
 /// </summary>
@@ -20,9 +20,9 @@ public class SnareGrabber : MonoBehaviour
     [SerializeField] private Vector3[] rootNormals;
 
     [Header("Timing (s)")]
-    [Tooltip("How long the very first vine takes to reach the hand: the player has to understand what to do.")]
-    [SerializeField] private float firstReachSeconds = 3f;
-    [SerializeField] private float reachSeconds = 1.9f;
+    [Tooltip("How long the very first vine takes to reach the hand: a little slower, so the player sees it coming.")]
+    [SerializeField] private float firstReachSeconds = 0.9f;
+    [SerializeField] private float reachSeconds = 0.65f;
     [SerializeField] private float firstDelay = 0.2f;
     [SerializeField] private Vector2 pause = new Vector2(1f, 2.2f);
     [Tooltip("Nobody runs past: however fast the player goes, the vine has the hand by the time they get this far (local x).")]
@@ -37,7 +37,7 @@ public class SnareGrabber : MonoBehaviour
 
     [Header("Caught")]
     [SerializeField] private Transform sendBackTo;
-    [SerializeField] private float coilSeconds = 0.7f;
+    [SerializeField] private float coilSeconds = 0.4f;
     [Tooltip("From the moment it has the hand: the last chance to light it.")]
     [SerializeField] private float escapeSeconds = 3f;
     [Tooltip("The stone above the zone (local height): the player ends up pinned under it.")]
@@ -74,7 +74,6 @@ public class SnareGrabber : MonoBehaviour
 
     public bool IsAttacking => m_Phase == Phase.Reaching;
     public bool IsHolding => m_Phase == Phase.Holding;
-    public int Repelled { get; private set; }
     /// <summary>Times the vine had the hand and was made to let go.</summary>
     public int Freed { get; private set; }
     /// <summary>Times the player was dragged off.</summary>
@@ -258,19 +257,11 @@ public class SnareGrabber : MonoBehaviour
             Haptic(Mathf.Lerp(0.08f, 0.4f, m_Time), 0.05f);
         }
 
-        m_Lit = IsLit() ? m_Lit + Time.deltaTime : 0f;
-        m_Fear = Mathf.Clamp01(m_Lit / litSeconds);
+        // Light does nothing to it yet: only the vine that has the hand can be driven off.
         bool outOfReach = Vector3.Distance(roots[m_Root], m_Wrist) > maxLength
             || !zone.Contains(transform.InverseTransformPoint(head.position));
-        if (m_Lit >= litSeconds || outOfReach)
+        if (outOfReach)
         {
-            if (!outOfReach)
-            {
-                Repelled++;
-                m_HasAttacked = true;
-                m_Voice.pitch = 1.5f;
-                m_Voice.PlayOneShot(m_Hiss, 0.7f);
-            }
             Flee();
         }
         else if (m_Time >= 1f)
@@ -317,7 +308,8 @@ public class SnareGrabber : MonoBehaviour
                 m_NextHaptic = Mathf.Lerp(0.5f, 0.14f, k);
                 Haptic(Mathf.Lerp(0.5f, 0.9f, k), 0.08f);
             }
-            m_Lit = IsLit() ? m_Lit + Time.deltaTime : 0f;
+            // It has to have hold of the hand first: a beam that happened to be there does not spoil the catch.
+            m_Lit = time >= coilSeconds && IsLit() ? m_Lit + Time.deltaTime : 0f;
             m_Fear = Mathf.Clamp01(m_Lit / litSeconds);
             if (m_Lit >= litSeconds)
             {

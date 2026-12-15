@@ -24,6 +24,11 @@ public class LightCrystal : MonoBehaviour
     [SerializeField] private float threshold = 0.5f;
     [SerializeField] private float secondsToLight = 1.2f;
     [SerializeField] private float maxDistance = 6f;
+    [Tooltip("The light has to come from within this angle of the plaque's front: a crystal in the cauldron must not be lit through its side.")]
+    [Range(10f, 90f)]
+    [SerializeField] private float openAngle = 90f;
+    [Tooltip("Optional: the furniture it is hidden behind; the beam does not go through it.")]
+    [SerializeField] private Collider hiddenBehind;
 
     [Header("Look")]
     [SerializeField] private Color darkGlow = new Color(0.01f, 0.025f, 0.015f);
@@ -103,6 +108,10 @@ public class LightCrystal : MonoBehaviour
             return 0f;
         var p = Target;
         if ((WandLighting.Position - p).sqrMagnitude > maxDistance * maxDistance)
+            return 0f;
+        if (Vector3.Angle(WandLighting.Position - p, -transform.forward) > openAngle)
+            return 0f;
+        if (hiddenBehind != null && hiddenBehind.Raycast(new Ray(WandLighting.Position, p - WandLighting.Position), out _, Vector3.Distance(p, WandLighting.Position)))
             return 0f;
         return WandLighting.BeamIllumination(p);
     }

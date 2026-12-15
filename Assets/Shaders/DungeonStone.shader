@@ -23,6 +23,7 @@ Shader "EscapeRoom/DungeonStone"
         _TileSize ("Texture tile size (m)", Float) = 1.6
         [Toggle] _UseMeshUV ("Use mesh UVs instead of box projection", Float) = 0
         _SelfLight ("Self light (glow without any light)", Color) = (0, 0, 0, 0)
+        _SelfLightTex ("Self light follows the texture (crystals glow from inside)", Range(0, 1)) = 0
         _EmissionMap ("Glow map (uses the same UVs as the albedo)", 2D) = "black" {}
         _EmissionStrength ("Glow map strength", Float) = 0
         [Toggle] _DungeonSpace ("Box projection in the dungeon's space (continuous masonry)", Float) = 0
@@ -66,6 +67,7 @@ Shader "EscapeRoom/DungeonStone"
             half _WearDark;
             half _GlossMask;
             half _BumpScale;
+            half _SelfLightTex;
         CBUFFER_END
         float4x4 _DungeonWorldToLocal;
         ENDHLSL
@@ -186,7 +188,8 @@ Shader "EscapeRoom/DungeonStone"
                     normalWS = BumpedNormal(normalWS, input.positionWS, input.uv);
                 half falloff, beam;
                 half3 wand = WandLight(input.positionWS, normalWS, falloff, beam);
-                half3 color = albedo.rgb * (input.lighting + wand) + _SelfLight.rgb;
+                half3 color = albedo.rgb * (input.lighting + wand)
+                    + _SelfLight.rgb * lerp(1.0, (albedo.r + albedo.g + albedo.b) * 1.5, _SelfLightTex);
                 if (_EmissionStrength > 0.001)
                     color += SAMPLE_TEXTURE2D(_EmissionMap, sampler_BaseMap, input.uv).rgb * _EmissionStrength;
                 if (_Gloss > 0.001)

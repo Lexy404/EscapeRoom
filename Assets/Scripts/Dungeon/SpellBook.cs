@@ -3,10 +3,10 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// A spell book on a lectern: the reward of a room. Touch it with the wand (or hold the wand pointed at it from up close) and it
+/// A spell book on a lectern: the reward of a room. Touch it with either hand or the wand (or hold the wand pointed at it from up close) and it
 /// rises, opens, leafs through its pages and the spell's name writes itself in gold; then the player knows the
 /// spell. Reusable: drop the prefab into a room, set the spell's id and the texts. If vines cover it, set
-/// <see cref="snare"/>: the book can be used only once they have let go.
+/// <see cref="snare"/>: pointing works only once they have let go; a touch always does, and they let go of it.
 /// </summary>
 public class SpellBook : MonoBehaviour
 {
@@ -19,7 +19,7 @@ public class SpellBook : MonoBehaviour
     [SerializeField] private DevilsSnare snare;
 
     [Header("Using it")]
-    [Tooltip("Wand tip closer than this to the book = touching (m).")]
+    [Tooltip("A hand or any part of the wand closer than this to the book = touching (m).")]
     [SerializeField] private float touchDistance = 0.1f;
     [SerializeField] private float pointDistance = 0.9f;
     [Tooltip("Pointing instead of touching: how exactly (degrees) and how long.")]
@@ -66,6 +66,7 @@ public class SpellBook : MonoBehaviour
     float m_Pointing, m_Glow, m_PageGlow, m_Halo;
     Color m_HaloColor, m_GestureColor;
     bool m_Started, m_Free;
+    PlayerHands m_Hands;
 
     /// <summary>It has been touched: opening, or already read.</summary>
     public bool IsOpen => m_Started;
@@ -115,6 +116,11 @@ public class SpellBook : MonoBehaviour
     void WaitForWand()
     {
         var tip = Wand.Instance != null ? Wand.Instance.Tip : null;
+        if (IsTouched(tip))
+        {
+            Open();
+            return;
+        }
         // Once they have let go, the book stays free until they have really grown back: from up close the narrow beam
         // no longer holds all of them.
         m_Free = snare == null || snare.Coverage < (m_Free ? 0.6f : 0.15f);
@@ -128,7 +134,7 @@ public class SpellBook : MonoBehaviour
                 hintGlow = 0.35f + 0.15f * Mathf.Sin(Time.time * 2.5f);
                 bool pointing = Vector3.Angle(tip.forward, toBook) < pointAngle;
                 m_Pointing = Mathf.MoveTowards(m_Pointing, pointing ? 1f : 0f, Time.deltaTime / pointSeconds);
-                if (TouchedBy(tip.position) || m_Pointing >= 1f)
+                if (m_Pointing >= 1f)
                 {
                     Open();
                     return;
@@ -140,6 +146,29 @@ public class SpellBook : MonoBehaviour
             m_Pointing = 0f;
         }
         m_Glow = Mathf.MoveTowards(m_Glow, Mathf.Max(hintGlow, m_Pointing), Time.deltaTime * 1.5f);
+    }
+
+    /// <summary>Either hand, from the wrist to the fingertips, or the wand along its whole length.</summary>
+    bool IsTouched(Transform tip)
+    {
+        if (m_Hands == null)
+            m_Hands = FindAnyObjectByType<PlayerHands>();
+        if (m_Hands != null && (TouchedByHand(m_Hands.LeftController) || TouchedByHand(m_Hands.RightController)))
+            return true;
+        return tip != null && TouchedAlong(tip.position, tip.position - tip.forward * 0.3f);
+    }
+
+    // In the controller's space the hand lies along its Z axis, a little under it.
+    bool TouchedByHand(Transform controller) => controller != null
+        && TouchedAlong(controller.TransformPoint(0f, -0.02f, -0.11f), controller.TransformPoint(0f, -0.02f, 0.07f));
+
+    bool TouchedAlong(Vector3 from, Vector3 to)
+    {
+        const int steps = 6;
+        for (int i = 0; i <= steps; i++)
+            if (TouchedBy(Vector3.Lerp(from, to, i / (float)steps)))
+                return true;
+        return false;
     }
 
     bool TouchedBy(Vector3 point)

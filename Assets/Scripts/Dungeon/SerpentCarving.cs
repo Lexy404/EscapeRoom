@@ -1,7 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// One serpent carved on a door: glowing eyes, a lower jaw that opens, and a forked tongue that flicks out.
+/// One serpent carved on a door: glowing eyes, a mouth that opens, and a forked tongue that flicks out.
+/// Body and head are one skinned mesh: jaw and skull are its bones, the skin at the corners of the mouth stretches.
 /// <see cref="SerpentDoor"/> drives one or more of these together.
 /// </summary>
 public class SerpentCarving : MonoBehaviour
@@ -9,6 +10,12 @@ public class SerpentCarving : MonoBehaviour
     [Tooltip("Hinge of the lower jaw (rotates about its local X).")]
     [SerializeField] private Transform jaw;
     [SerializeField] private float jawOpenAngle = -38f;
+    [Tooltip("Upper half of the head: tips back a little as the mouth opens (local X). Optional.")]
+    [SerializeField] private Transform skull;
+    [SerializeField] private float skullOpenAngle = 16f;
+    [Tooltip("The fangs lie folded against the palate and swing down as the mouth opens (local X). Optional.")]
+    [SerializeField] private Transform fangs;
+    [SerializeField] private float fangsFoldedAngle = -75f;
     [SerializeField] private Renderer[] eyes;
     [Tooltip("Tongue root (points along local -Z out of the mouth, rotates about local X); hidden when not in use.")]
     [SerializeField] private Transform tongue;
@@ -21,7 +28,7 @@ public class SerpentCarving : MonoBehaviour
     static readonly Color s_EyesDark = new Color(0.01f, 0.02f, 0.01f);
 
     MaterialPropertyBlock m_Block;
-    Quaternion m_JawClosed;
+    Quaternion m_JawClosed, m_SkullClosed, m_FangsOut;
     Quaternion m_TipRest;
     Vector3 m_TongueScale = Vector3.one;
     bool m_Ready;
@@ -36,6 +43,10 @@ public class SerpentCarving : MonoBehaviour
         m_Block = new MaterialPropertyBlock();
         if (jaw != null)
             m_JawClosed = jaw.localRotation;
+        if (skull != null)
+            m_SkullClosed = skull.localRotation;
+        if (fangs != null)
+            m_FangsOut = fangs.localRotation;
         if (tongueTip != null)
             m_TipRest = tongueTip.localRotation;
         if (tongue != null)
@@ -44,6 +55,7 @@ public class SerpentCarving : MonoBehaviour
             tongue.gameObject.SetActive(false);
         }
         SetEyes(0f, Color.black);
+        SetJaw(0f);
     }
 
     /// <summary>Eye glow: k = 0 dark .. 1 full colour.</summary>
@@ -68,6 +80,11 @@ public class SerpentCarving : MonoBehaviour
         Init();
         if (jaw != null)
             jaw.localRotation = m_JawClosed * Quaternion.Euler(jawOpenAngle * k, 0f, 0f);
+        if (skull != null)
+            skull.localRotation = m_SkullClosed * Quaternion.Euler(skullOpenAngle * k, 0f, 0f);
+        // Out only once there is room for them.
+        if (fangs != null)
+            fangs.localRotation = m_FangsOut * Quaternion.Euler(fangsFoldedAngle * (1f - Mathf.SmoothStep(0f, 1f, (k - 0.25f) / 0.6f)), 0f, 0f);
     }
 
     // A real snake's flick: the tongue shoots out, waves up and down a few times quickly (tasting the air), slips
