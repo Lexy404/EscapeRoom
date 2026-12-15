@@ -47,7 +47,7 @@ Material:
     - _DstBlend: 0
     - _DungeonSpace: 0
     - _EmissionStrength: 0
-    - _Gloss: 0.07
+    - _Gloss: 0.03
     - _GlossMask: 1
     - _GlossPower: 10
     - _SrcBlend: 1
@@ -58,7 +58,7 @@ Material:
     - _WearTile: 1.2
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 1.25, g: 1.2, b: 1, a: 1}
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _SelfLight: {r: 0, g: 0, b: 0, a: 0}
     - _WearColor: {r: 0.35999998, g: 0.25999996, b: 0.16999996, a: 1}
   m_BuildTextureStacks: []

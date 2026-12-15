@@ -75,7 +75,7 @@ Shader "EscapeRoom/RevealInk"
                 half falloff = WandFalloff(input.positionWS, dist2);
                 half beam = WandBeam(input.positionWS, dist2);
                 // Only right at the tip (within ~0.8 m), so standing nearby never gives it away.
-                half near = saturate(1.0 - sqrt(dist2) / 0.8) * _NearReveal * step(0.001, falloff);
+                half near = saturate(1.0 - sqrt(dist2) / 0.8) * _NearReveal * step(0.001, falloff) * _WandLightColor.a;
                 half reveal = saturate(beam * _BeamGain + near);
                 half ink = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a;
                 half shimmer = 1.0 - _Shimmer * 0.5 + _Shimmer * 0.5 * sin(_Time.y * 3.0 + input.positionWS.y * 9.0 + input.positionWS.x * 7.0);

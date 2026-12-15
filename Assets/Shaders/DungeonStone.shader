@@ -199,6 +199,9 @@ Shader "EscapeRoom/DungeonStone"
                     half nh = saturate(dot(normalWS, normalize(l + v)));
                     color += _WandLightColor.rgb * (_Gloss * lerp(1.0, albedo.a, _GlossMask) * pow(nh, _GlossPower) * (falloff / (1.0 + d2 * 0.3) + beam));
                 }
+                // Vines and wrought iron hang in the middle of the candles: they catch the light from all sides.
+                if (_GlossMask > 0.5)
+                    color += albedo.rgb * RoomLightVolume(input.positionWS) * 0.7;
                 color = lerp(MixFog(color, input.fogFactor), color, saturate(beam * 2.0) * 0.6);
                 color += _WandLightColor.rgb * (falloff * 0.12 * (1.0 - ComputeFogIntensity(input.fogFactor)));
                 return half4(color, _GlossMask > 0.5 ? 1.0 : albedo.a);

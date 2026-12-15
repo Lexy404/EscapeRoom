@@ -34,7 +34,7 @@ public class DevilsSnare : MonoBehaviour
     [Tooltip("Seconds for a whole vine to flee.")]
     [SerializeField] private float fleeSeconds = 1.3f;
     [Tooltip("Seconds in the dark before it dares to come back.")]
-    [SerializeField] private float returnDelay = 1.6f;
+    [SerializeField] private float returnDelay = 3.6f;
     [Tooltip("Seconds for a whole vine to creep back.")]
     [SerializeField] private float returnSeconds = 6f;
     [SerializeField] private float writhe = 0.012f;
@@ -58,13 +58,30 @@ public class DevilsSnare : MonoBehaviour
     Vector2[] m_UVs;
     MeshRenderer m_Renderer;
     AudioSource m_Audio;
-    bool m_Withdrawn;
+    bool m_Withdrawn, m_WithdrawWhenSeen, m_Moved, m_WasVisible;
 
     /// <summary>How much the vines are grown out: 1 = all the way, 0 = all have fled.</summary>
     public float Coverage { get; private set; } = 1f;
 
     /// <summary>The vines flee and never come back (the puzzle is over).</summary>
     public void Withdraw() => m_Withdrawn = true;
+
+    /// <summary>The same, but only once the player looks this way, so they see the vines flee.</summary>
+    public void WithdrawWhenSeen() => m_WithdrawWhenSeen = true;
+
+    /// <summary>Fully grown again at once, as at the start (the player was caught and sent back).</summary>
+    public void Regrow()
+    {
+        if (m_Withdrawn)
+            return;
+        foreach (var s in m_States)
+        {
+            s.extension = 1f;
+            s.fear = 0f;
+            s.dark = 10f;
+        }
+        m_Moved = true;
+    }
 
     void Awake()
     {
@@ -102,6 +119,9 @@ public class DevilsSnare : MonoBehaviour
         var cam = Camera.main;
         float cameraDistance = cam != null ? Vector3.Distance(cam.transform.position, m_Renderer.bounds.ClosestPoint(cam.transform.position)) : 0f;
         bool near = cameraDistance < maxDistance + 2f;
+        bool visible = m_Renderer.isVisible;
+        if (m_WithdrawWhenSeen && visible)
+            m_Withdrawn = true;
         bool lightReaches = near && WandLighting.IsOn;
         float fleeing = 0f, creeping = 0f, sum = 0f;
         float dt = Time.deltaTime;
@@ -136,9 +156,19 @@ public class DevilsSnare : MonoBehaviour
 
         UpdateSound(Mathf.Max(fleeing, creeping * 0.3f), fleeing > 0f ? 1.1f : 0.75f);
         UpdateBlocker(cam);
-        // Slow writhing is fine at half the frame rate; fleeing is not.
-        if (near && m_Renderer.isVisible && (fleeing > 0f || (Time.frameCount + GetEntityId().GetHashCode()) % 2 == 0))
+        m_Moved |= fleeing > 0f || creeping > 0f;
+        bool appeared = visible && !m_WasVisible;
+        m_WasVisible = visible;
+        if (!visible)
+            return;
+        // Slow writhing is fine at half the frame rate (a quarter from a distance); fleeing is not. Far away only what
+        // has changed is rebuilt.
+        int every = (near && fleeing > 0f) || (appeared && m_Moved) ? 1 : near && (creeping > 0f || cameraDistance < 2.5f) ? 2 : near || m_Moved ? 4 : 0;
+        if (every > 0 && (Time.frameCount + (GetEntityId().GetHashCode() & 0xff)) % every == 0)
+        {
             Rebuild(Time.time);
+            m_Moved = false;
+        }
     }
 
     void UpdateSound(float volume, float pitch)

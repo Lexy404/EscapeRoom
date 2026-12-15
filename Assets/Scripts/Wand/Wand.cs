@@ -347,15 +347,16 @@ public class Wand : MonoBehaviour
         if (Tip == null)
             return;
         if (m_Sparks == null)
-            m_Sparks = BuildSparks();
+            m_Sparks = CreateSparks("WandSparks", glowMaterial, 200);
         m_Sparks.transform.SetPositionAndRotation(Tip.position, Tip.rotation);
         var emit = new ParticleSystem.EmitParams { startColor = color, applyShapeToPosition = true };
         m_Sparks.Emit(emit, count);
     }
 
-    ParticleSystem BuildSparks()
+    /// <summary>An empty particle system for magic sparks; use Emit.</summary>
+    public static ParticleSystem CreateSparks(string name, Material template, int maxParticles)
     {
-        var go = new GameObject("WandSparks");
+        var go = new GameObject(name);
         var ps = go.AddComponent<ParticleSystem>();
         ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
@@ -367,7 +368,7 @@ public class Wand : MonoBehaviour
         main.startSize = new ParticleSystem.MinMaxCurve(0.006f, 0.018f);
         main.gravityModifier = -0.02f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 200;
+        main.maxParticles = maxParticles;
         var emission = ps.emission;
         emission.rateOverTime = 0f;
         var shape = ps.shape;
@@ -384,7 +385,8 @@ public class Wand : MonoBehaviour
         size.enabled = true;
         size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0.2f));
         var renderer = go.GetComponent<ParticleSystemRenderer>();
-        var template = glowMaterial != null ? glowMaterial : new Material(Shader.Find("EscapeRoom/Glow"));
+        if (template == null)
+            template = new Material(Shader.Find("EscapeRoom/Glow"));
         renderer.sharedMaterial = new Material(template) { mainTexture = GlowTexture() };
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

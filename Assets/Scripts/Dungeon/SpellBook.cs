@@ -3,7 +3,7 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// A spell book on a lectern: the reward of a room. Touch it with the wand (or hold the wand pointed at it) and it
+/// A spell book on a lectern: the reward of a room. Touch it with the wand (or hold the wand pointed at it from up close) and it
 /// rises, opens, leafs through its pages and the spell's name writes itself in gold; then the player knows the
 /// spell. Reusable: drop the prefab into a room, set the spell's id and the texts. If vines cover it, set
 /// <see cref="snare"/>: the book can be used only once they have let go.
@@ -21,7 +21,7 @@ public class SpellBook : MonoBehaviour
     [Header("Using it")]
     [Tooltip("Wand tip closer than this to the book = touching (m).")]
     [SerializeField] private float touchDistance = 0.1f;
-    [SerializeField] private float pointDistance = 3f;
+    [SerializeField] private float pointDistance = 0.9f;
     [Tooltip("Pointing instead of touching: how exactly (degrees) and how long.")]
     [SerializeField] private float pointAngle = 8f;
     [SerializeField] private float pointSeconds = 1f;
@@ -65,8 +65,10 @@ public class SpellBook : MonoBehaviour
     Vector3[] m_LeafVertices, m_LeafNormals;
     float m_Pointing, m_Glow, m_PageGlow, m_Halo;
     Color m_HaloColor, m_GestureColor;
-    bool m_Started;
+    bool m_Started, m_Free;
 
+    /// <summary>It has been touched: opening, or already read.</summary>
+    public bool IsOpen => m_Started;
     /// <summary>The player has learned the spell from this book.</summary>
     public bool IsLearned { get; private set; }
     public event System.Action Learned;
@@ -113,9 +115,11 @@ public class SpellBook : MonoBehaviour
     void WaitForWand()
     {
         var tip = Wand.Instance != null ? Wand.Instance.Tip : null;
-        bool free = snare == null || snare.Coverage < 0.15f;
+        // Once they have let go, the book stays free until they have really grown back: from up close the narrow beam
+        // no longer holds all of them.
+        m_Free = snare == null || snare.Coverage < (m_Free ? 0.6f : 0.15f);
         float hintGlow = 0f;
-        if (free && tip != null)
+        if (m_Free && tip != null)
         {
             var toBook = book.position - tip.position;
             float distance = toBook.magnitude;

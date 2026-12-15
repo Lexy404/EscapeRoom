@@ -30,11 +30,12 @@ public static class WandLighting
 
     /// <param name="color">Colour (sRGB, as picked in the inspector).</param>
     /// <param name="intensity">Brightness; 1 ≈ the old moonlit look at ~2 m.</param>
-    public static void Set(Vector3 position, float range, Color color, float intensity)
+    /// <param name="reveals">Lumos shows hidden ink up close; the faint glow of other spells does not.</param>
+    public static void Set(Vector3 position, float range, Color color, float intensity, bool reveals = true)
     {
         var c = color.linear;
         Shader.SetGlobalVector(s_Light, new Vector4(position.x, position.y, position.z, range));
-        Shader.SetGlobalVector(s_Color, new Vector4(c.r * intensity, c.g * intensity, c.b * intensity, 1f));
+        Shader.SetGlobalVector(s_Color, new Vector4(c.r * intensity, c.g * intensity, c.b * intensity, reveals ? 1f : 0f));
         IsOn = range > 0f && intensity > 0f;
         Position = position;
         Range = range;

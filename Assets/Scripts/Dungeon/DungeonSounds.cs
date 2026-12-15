@@ -88,6 +88,26 @@ public static class DungeonSounds
         return Finish("CrystalChime", data, 0.6f);
     }
 
+    /// <summary>A magic candle catching fire: a soft puff of air and a tiny bright bell. note picks the bell's pitch.</summary>
+    public static AudioClip CandleLight(int note)
+    {
+        float[] steps = { 0f, 4f, 7f, 11f, 12f, 16f, 19f, 24f };
+        double w = 2.0 * Mathf.PI * 587f * Mathf.Pow(2f, steps[Mathf.Abs(note) % steps.Length] / 12f) / Rate;
+        var rng = new System.Random(note + 300);
+        var data = new float[(int)(1.5f * Rate)];
+        float low = 0f;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = (float)i / Rate;
+            low += 0.06f * ((float)rng.NextDouble() * 2f - 1f - low);
+            float puff = low * Mathf.Clamp01(t / 0.05f) * Mathf.Exp(-t * 9f) * 2.2f;
+            float bell = (float)(System.Math.Sin(w * i) + 0.3 * System.Math.Sin(w * 2.76 * i) * Mathf.Exp(-t * 6f));
+            data[i] = puff + bell * Mathf.Clamp01(t / 0.006f) * Mathf.Exp(-t * 4.5f) * 0.22f;
+        }
+        CaveReverb(data, 0.3f, rng);
+        return Finish("CandleLight", data, 0.5f);
+    }
+
     /// <summary>A snake's hiss: breathy band-limited noise that swells and fades (wrong crystal order).</summary>
     public static AudioClip Hiss(int seed)
     {

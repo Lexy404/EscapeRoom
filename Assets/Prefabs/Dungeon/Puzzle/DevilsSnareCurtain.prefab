@@ -675,7 +675,7 @@ MonoBehaviour:
   maxDistance: 5
   shield: {fileID: 0}
   fleeSeconds: 2
-  returnDelay: 1.6
+  returnDelay: 3.6
   returnSeconds: 6
   writhe: 0.012
   blocker: {fileID: 719130488664654424}

@@ -499,22 +499,120 @@ public class IntroSequence : MonoBehaviour
         Physics.SyncTransforms();
     }
 
-    /// <summary>Puts the player's head over the landing point, looking along the dungeon's forward.</summary>
-    void StandAtLanding()
+    void StandAtLanding() => StandAt(landingPoint);
+
+    /// <summary>Something holds the player: they can look and use the wand, but not walk, until let go (or sent back).</summary>
+    public void HoldPlayer(bool hold)
     {
-        if (xrOrigin == null || landingPoint == null)
+        if (hold == m_Held || m_State != State.Done || xrOrigin == null)
+            return;
+        m_Held = hold;
+        if (hold)
+        {
+            FreezePlayer();
+            return;
+        }
+        if (m_CharacterController != null)
+            m_CharacterController.enabled = true;
+        RestoreBehaviours(onlyGravity: false);
+    }
+
+    /// <summary>How the player is snatched away, in seconds (see <see cref="SendBack"/>).</summary>
+    [System.Serializable]
+    public struct Snatch
+    {
+        [Tooltip("The jerk up to the ceiling, the view thrown down at the floor.")]
+        public float lift;
+        [Tooltip("Pinned under the ceiling, before the view closes.")]
+        public float pinned;
+        [Tooltip("The view closes and goes black.")]
+        public float dark;
+    }
+
+    /// <summary>
+    /// The player has lost: they are jerked to a spot under the ceiling (the head's way there: world-space
+    /// <paramref name="move"/>) and tipped forward, so they hang with their back against it and stare at the floor; then
+    /// everything goes dark and they come to at <paramref name="point"/>. hit: they slam into the ceiling; closing: every
+    /// frame with 0..1 while it gets dark; whileDark: put the room back in order.
+    /// </summary>
+    public IEnumerator SendBack(Transform point, Vector3 move, Snatch times, System.Action hit, System.Action<float> closing, System.Action whileDark)
+    {
+        if (m_State != State.Done || xrOrigin == null)
+            yield break;
+        m_State = State.Falling;
+        if (!m_Held)
+            FreezePlayer();
+        m_Held = false;
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(false);
+        var origin = xrOrigin.Origin.transform;
+        var cam = xrOrigin.Camera.transform;
+        var upright = origin.rotation;
+
+        // The whole body tips over, so the head stays free to look around. Only as far as the gaze is not down already.
+        const float gazeDown = 80f;
+        var flat = Vector3.ProjectOnPlane(cam.forward, Vector3.up);
+        if (flat.sqrMagnitude < 0.01f)
+            flat = Vector3.ProjectOnPlane(cam.up, Vector3.up);
+        var axis = Vector3.Cross(Vector3.up, flat.normalized);
+        float tip = Mathf.Max(0f, gazeDown - Mathf.Asin(Mathf.Clamp(-cam.forward.y, -1f, 1f)) * Mathf.Rad2Deg);
+        var aside = Vector3.ProjectOnPlane(move, Vector3.up);
+        float up = move.y, tipped = 0f;
+        var moved = Vector3.zero;
+        for (float t = 0f; t < 1f;)
+        {
+            t = Mathf.Min(1f, t + Time.deltaTime / Mathf.Max(0.01f, times.lift));
+            // Sideways first (out from under an arch), up faster and faster until the ceiling stops them.
+            var want = aside * (1f - Mathf.Pow(1f - t, 3f)) + Vector3.up * (up * Mathf.Pow(t, 1.4f));
+            origin.position += want - moved;
+            moved = want;
+            float angle = tip * Mathf.SmoothStep(0f, 1f, t);
+            origin.RotateAround(cam.position, axis, angle - tipped);
+            tipped = angle;
+            yield return null;
+        }
+        hit?.Invoke();
+        yield return new WaitForSeconds(times.pinned);
+
+        for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(0.01f, times.dark))
+        {
+            closing?.Invoke(t);
+            if (fadeGroup != null)
+                fadeGroup.alpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.65f, 0.97f, t));
+            yield return null;
+        }
+        if (fadeGroup != null)
+            fadeGroup.alpha = 1f;
+        origin.rotation = upright;
+        StandAt(point);
+        whileDark?.Invoke();
+        if (m_CharacterController != null)
+            m_CharacterController.enabled = true;
+        RestoreBehaviours(onlyGravity: true);
+        yield return new WaitForSeconds(blackoutHold);
+        yield return Fade(1f, 0f, 1.5f);
+        RestoreBehaviours(onlyGravity: false);
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(true);
+        m_State = State.Done;
+    }
+
+    /// <summary>Puts the player's head over a floor point, looking along its forward.</summary>
+    void StandAt(Transform point)
+    {
+        if (xrOrigin == null || point == null)
             return;
         var origin = xrOrigin.Origin.transform;
         var cam = xrOrigin.Camera.transform;
         var look = Vector3.ProjectOnPlane(cam.forward, Vector3.up);
-        var want = Vector3.ProjectOnPlane(landingPoint.forward, Vector3.up);
+        var want = Vector3.ProjectOnPlane(point.forward, Vector3.up);
         if (look.sqrMagnitude > 1e-4f && want.sqrMagnitude > 1e-4f)
         {
             float angle = Vector3.SignedAngle(look, want, Vector3.up);
             origin.RotateAround(cam.position, Vector3.up, angle);
         }
         var head = cam.position;
-        var target = landingPoint.position;
+        var target = point.position;
         origin.position += new Vector3(target.x - head.x, target.y - origin.position.y, target.z - head.z);
         Physics.SyncTransforms();
     }
@@ -638,6 +736,8 @@ public class IntroSequence : MonoBehaviour
         var rotation = Quaternion.Euler(0f, yaw, 0f);
         origin.SetPositionAndRotation(eye - rotation * headLocal, rotation);
     }
+
+    bool m_Held;
 
     void FreezePlayer()
     {

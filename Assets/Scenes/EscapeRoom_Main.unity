@@ -2030,6 +2030,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1941481649}
   - component: {fileID: 1941481650}
+  - component: {fileID: 1941481651}
   m_Layer: 0
   m_Name: Leviosa
   m_TagString: Untagged
@@ -2082,6 +2083,24 @@ MonoBehaviour:
   breakDistance: 2
   glowMaterial: {fileID: 2100000, guid: 61e23424b18d9432ab4863222a8471ed, type: 2}
   glow: {r: 0.1, g: 0.085, b: 0.04, a: 1}
+--- !u!114 &1941481651
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1941481648}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3326fb367cb64e4d8dd804a5f4112da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TipGlow
+  color: {r: 1, g: 0.72, b: 0.36, a: 1}
+  range: 1.5
+  intensity: 0.7
+  rampSeconds: 0.35
+  size: 0.06
+  glowMaterial: {fileID: 2100000, guid: 61e23424b18d9432ab4863222a8471ed, type: 2}
 --- !u!1001 &6017904706274376614
 PrefabInstance:
   m_ObjectHideFlags: 0
