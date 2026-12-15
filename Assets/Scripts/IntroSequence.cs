@@ -78,6 +78,16 @@ public class IntroSequence : MonoBehaviour
     [SerializeField] private float yawFollowSpeed = 55f;
     [Tooltip("Eye height above the dungeon floor at the moment of impact (landing on the backside).")]
     [SerializeField] private float landedEyeHeight = 0.6f;
+    [Tooltip("Height of the chute's end above the dungeon floor. Must clear the room's ceiling (top of the slab + the chute's radius, ~1.8 m), or the chute cuts through it.")]
+    [SerializeField] private float chuteExitHeight = 5.6f;
+
+    [Header("Dungeon arrival")]
+    [Tooltip("Shown only once the player has landed (e.g. the end of the chute above the ceiling hole, which would cut through the chute during the ride).")]
+    [SerializeField] private GameObject[] showAfterLanding;
+
+    [Header("Development")]
+    [Tooltip("DEV ONLY: skip the slideshow, the forest and the fall; start standing at the landing point in the dungeon. Turn off for the real game!")]
+    [SerializeField] private bool startInDungeon;
 
     [Header("Fall sounds")]
     [Range(0f, 1f)]
@@ -123,9 +133,27 @@ public class IntroSequence : MonoBehaviour
 
     public float WalkedDistance => m_Walked;
 
+    /// <summary>True once the player stands in the dungeon (after the fall or the dev start).</summary>
+    public bool InDungeon => m_State == State.Done;
+
+    /// <summary>Raised once the player stands in the dungeon and can move (after the fall or the dev start).</summary>
+    public event System.Action DungeonEntered;
+
+    void Awake()
+    {
+        // Before any Start: a disabled slideshow never starts playing.
+        if (startInDungeon && slideshow != null)
+            slideshow.enabled = false;
+    }
+
     void Start()
     {
         BuildFallAudio();
+        if (startInDungeon)
+        {
+            StartCoroutine(DevStartInDungeon());
+            return;
+        }
         if (slideshow != null && slideshow.IsPlaying)
         {
             // The slideshow draws its own pictures in the dark; the forest comes after it.
@@ -326,7 +354,8 @@ public class IntroSequence : MonoBehaviour
         var landing = landingPoint != null ? landingPoint.position : holeCenter + Vector3.down * 20f;
         var chute = FallChute.Create(holeCenter, facing, landing, holeRadius,
             chuteEarthMaterial, chuteRootMaterial, glowMaterial, dungeonCeilingMaterial, Random.Range(0, 100000),
-            chuteGlowMushroomMaterials, chuteRockMaterial);
+            chuteGlowMushroomMaterials, chuteRockMaterial, chuteExitHeight);
+        TurnDungeonToChute(chute, landing);
 
         // Head position in origin space at the moment of the fall: the ride moves the origin so that
         // this reference point follows the path, while real head motion still works on top of it.
@@ -380,10 +409,19 @@ public class IntroSequence : MonoBehaviour
             yield return null;
         }
 
-        // 4. Shoot out of the dungeon ceiling and drop to the floor.
+        // 4. Shoot out of the dungeon ceiling and drop to the floor. The horizontal speed is set so the player
+        //    lands right on the landing point (otherwise a fast slide would carry them into the far wall).
         var exitSample = chute.Evaluate(chute.Length);
         var velocity = exitSample.tangent * v;
         float floorY = landing.y;
+        {
+            float drop = Mathf.Max(0.1f, eye.y - (floorY + landedEyeHeight));
+            float vy = velocity.y;
+            float fallTime = (vy + Mathf.Sqrt(vy * vy + 2f * Gravity * drop)) / Gravity;
+            var toLanding = new Vector3(landing.x - eye.x, 0f, landing.z - eye.z);
+            var horizontal = toLanding / Mathf.Max(fallTime, 0.1f);
+            velocity = new Vector3(horizontal.x, vy, horizontal.z);
+        }
         while (eye.y > floorY + landedEyeHeight)
         {
             float dt = Time.deltaTime;
@@ -415,12 +453,11 @@ public class IntroSequence : MonoBehaviour
         if (fadeGroup != null)
             yield return Fade(0f, 1f, landingFadeOut);
 
-        // 6. In the dark: stand the player up normally on the floor, clean up, restore physics.
-        var camNow = cam.position;
-        var flatOffset = Vector3.ProjectOnPlane(camNow - origin.position, Vector3.up);
-        origin.position = new Vector3(camNow.x, floorY, camNow.z) - flatOffset;
-        Physics.SyncTransforms();
+        // 6. In the dark: stand the player up normally on the floor at the landing point, facing into the room,
+        //    clean up, restore physics.
         Destroy(chute.gameObject);
+        StandAtLanding();
+        ShowAfterLanding();
         if (!forestHidden && forestZone != null)
             forestZone.SetActive(false);
         if (!undergroundLit)
@@ -438,6 +475,89 @@ public class IntroSequence : MonoBehaviour
         RestoreBehaviours(onlyGravity: false);
         m_State = State.Done;
         Debug.Log("[IntroSequence] Player movement restored.");
+        DungeonEntered?.Invoke();
+    }
+
+    // ---------------------------------------------------------------- dungeon arrival
+
+    /// <summary>
+    /// Turns the dungeon about the landing point so that its forward (the landing point's blue axis) points back at
+    /// the chute: it always ends over the hole in the room's ceiling, in front of the landing point. The player flies
+    /// in over the room, lands by the wall opposite the door and wakes up with their back to it.
+    /// </summary>
+    void TurnDungeonToChute(FallChute chute, Vector3 landing)
+    {
+        if (dungeonZone == null || landingPoint == null)
+            return;
+        var inward = Vector3.ProjectOnPlane(landing - chute.ExitPoint, Vector3.up);
+        var forward = Vector3.ProjectOnPlane(landingPoint.forward, Vector3.up);
+        if (inward.sqrMagnitude < 1e-4f || forward.sqrMagnitude < 1e-4f)
+            return;
+        var turn = Quaternion.AngleAxis(Vector3.SignedAngle(forward, -inward, Vector3.up), Vector3.up);
+        var zone = dungeonZone.transform;
+        zone.SetPositionAndRotation(landing + turn * (zone.position - landing), turn * zone.rotation);
+        Physics.SyncTransforms();
+    }
+
+    /// <summary>Puts the player's head over the landing point, looking along the dungeon's forward.</summary>
+    void StandAtLanding()
+    {
+        if (xrOrigin == null || landingPoint == null)
+            return;
+        var origin = xrOrigin.Origin.transform;
+        var cam = xrOrigin.Camera.transform;
+        var look = Vector3.ProjectOnPlane(cam.forward, Vector3.up);
+        var want = Vector3.ProjectOnPlane(landingPoint.forward, Vector3.up);
+        if (look.sqrMagnitude > 1e-4f && want.sqrMagnitude > 1e-4f)
+        {
+            float angle = Vector3.SignedAngle(look, want, Vector3.up);
+            origin.RotateAround(cam.position, Vector3.up, angle);
+        }
+        var head = cam.position;
+        var target = landingPoint.position;
+        origin.position += new Vector3(target.x - head.x, target.y - origin.position.y, target.z - head.z);
+        Physics.SyncTransforms();
+    }
+
+    void ShowAfterLanding()
+    {
+        if (showAfterLanding == null)
+            return;
+        foreach (var go in showAfterLanding)
+            if (go != null)
+                go.SetActive(true);
+    }
+
+    /// <summary>DEV ONLY (startInDungeon): straight into the dungeon, for testing rooms without the intro.</summary>
+    IEnumerator DevStartInDungeon()
+    {
+        Debug.LogWarning("[IntroSequence] DEV: starting in the dungeon (startInDungeon is on).");
+        m_State = State.Falling; // not wandering: no walk counting
+        if (fadeGroup != null)
+            fadeGroup.alpha = 1f;
+        if (forestZone != null)
+            forestZone.SetActive(false);
+        if (dungeonZone != null)
+            dungeonZone.SetActive(true);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Exponential;
+        ApplyUndergroundLighting();
+        ApplyDungeonLighting();
+        ShowAfterLanding();
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(true);
+        // Let head tracking start so the player is placed by their real head position.
+        yield return new WaitForSeconds(0.5f);
+        var cc = xrOrigin != null ? xrOrigin.GetComponent<CharacterController>() : null;
+        if (cc != null)
+            cc.enabled = false;
+        StandAtLanding();
+        if (cc != null)
+            cc.enabled = true;
+        if (fadeGroup != null)
+            yield return Fade(1f, 0f, 1.5f);
+        m_State = State.Done;
+        DungeonEntered?.Invoke();
     }
 
     // ---------------------------------------------------------------- fall audio

@@ -1,0 +1,78 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_Puddle
+  m_Shader: {fileID: 4800000, guid: ea32dcb86680b451882d5532986bd62a, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords:
+  - _USEMESHUV_ON
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EmissionMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Mask:
+        m_Texture: {fileID: 2800000, guid: 2b7f19cc0dc7c477a8aaf76d267428b0, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _WallMap:
+        m_Texture: {fileID: 2800000, guid: 1a62d8415c20f4b6fa572ac55567e669, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _WearMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _CeilingTile: 1.2
+    - _Darken: 0.22
+    - _DropTime: -100
+    - _DstBlend: 0
+    - _DungeonSpace: 0
+    - _EmissionStrength: 0
+    - _Gloss: 0
+    - _GlossPower: 24
+    - _Reflect: 0.16
+    - _SrcBlend: 1
+    - _TileSize: 1
+    - _UseMeshUV: 1
+    - _WallTile: 1.6
+    - _WearDark: 0.7
+    - _WearStrength: 0
+    - _WearTile: 1.2
+    - _ZWrite: 1
+    m_Colors:
+    - _BaseColor: {r: 0.13, g: 0.13, b: 0.14, a: 1}
+    - _CeilingColor: {r: 0.54999995, g: 0.52, b: 0.5, a: 1}
+    - _PropColor: {r: 0.17, g: 0.1, b: 0.08, a: 1}
+    - _PropMax: {r: 2.98, g: 3.05, b: 1.95, a: 0}
+    - _PropMin: {r: 2.04, g: 0, b: 0.45, a: 0}
+    - _RoomMax: {r: 3, g: 3.4, b: 2.8, a: 0}
+    - _RoomMin: {r: -3, g: 0, b: -4.2, a: 0}
+    - _SelfLight: {r: 0, g: 0, b: 0, a: 1}
+    - _WallColor: {r: 0.85, g: 0.82, b: 0.78, a: 1}
+    - _WearColor: {r: 0.35999998, g: 0.25999996, b: 0.16999996, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

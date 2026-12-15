@@ -82,3 +82,23 @@ crashlytics-build.properties
 /[Aa]ssets/first-person-hands-rigged_fbx.zip.meta
 /[Aa]ssets/hand_example.jpg
 /[Aa]ssets/hand_example.jpg.meta
+
+# Unity Asset Store packs: license forbids redistribution (public repo)
+/[Aa]ssets/StylizedMagicPotion/
+/[Aa]ssets/StylizedMagicPotion.meta
+/[Aa]ssets/AlchemyLabProps/
+/[Aa]ssets/AlchemyLabProps.meta
+/[Aa]ssets/Multistory Dungeons 2/
+/[Aa]ssets/Multistory Dungeons 2.meta
+/[Aa]ssets/G-spot_Lab/
+/[Aa]ssets/G-spot_Lab.meta
+/[Aa]ssets/SerwusStudio/
+/[Aa]ssets/SerwusStudio.meta
+
+# Downloaded models (CGTrader) and files made from them: their license does not allow publishing the files.
+# Teammates get them as EscapeRoom_models.zip (see README)
+/[Aa]ssets/Art/Dungeon/Models/
+/[Aa]ssets/Art/Dungeon/Models.meta
+/[Aa]ssets/Art/Dungeon/Meshes/BasementDoor_Leaf_*
+# Untouched sound download; the game uses SFX_GateSwing / SFX_GateSlam made from it
+/[Aa]ssets/Audio/Dungeon/heavy_gate_opening.mp3*

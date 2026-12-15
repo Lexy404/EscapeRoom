@@ -67,6 +67,25 @@ public static class WandLighting
         return Mathf.Max(glow, cone * beamWindow * beamWindow);
     }
 
+    /// <summary>
+    /// How strongly only the narrow beam hits a point (0..1), without the glow around the tip: for things that
+    /// react when the player points the wand at them, not when they merely stand nearby.
+    /// </summary>
+    public static float BeamIllumination(Vector3 point)
+    {
+        if (!IsOn || BeamReach <= 0f)
+            return 0f;
+        var toPoint = point - Position;
+        float dist2 = toPoint.sqrMagnitude;
+        if (dist2 < 1e-8f)
+            return 1f;
+        float cosAngle = Vector3.Dot(toPoint / Mathf.Sqrt(dist2), BeamDirection);
+        float cone = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BeamCosOuter, BeamCosInner, cosAngle));
+        float rb = dist2 / (BeamReach * BeamReach);
+        float window = Mathf.Clamp01(1f - rb * rb);
+        return cone * window * window;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Reset() => Off();
 }

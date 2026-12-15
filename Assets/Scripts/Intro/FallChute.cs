@@ -29,13 +29,13 @@ public class FallChute : MonoBehaviour
     /// <summary>Creates the chute GameObject (not parented to any zone).</summary>
     public static FallChute Create(Vector3 holeCenter, Vector3 forward, Vector3 landingPoint, float holeRadius,
         Material earthMaterial, Material rootMaterial, Material glowMaterial, Material ceilingMaterial, int seed,
-        Material[] glowMushroomMaterials = null, Material rockMaterial = null)
+        Material[] glowMushroomMaterials = null, Material rockMaterial = null, float exitHeight = 4.2f)
     {
         var go = new GameObject("FallChute");
         var chute = go.AddComponent<FallChute>();
         chute.m_GlowMushrooms = glowMushroomMaterials;
         chute.m_RockMaterial = rockMaterial;
-        chute.Build(holeCenter, forward, landingPoint, holeRadius, earthMaterial, rootMaterial, glowMaterial, ceilingMaterial, seed);
+        chute.Build(holeCenter, forward, landingPoint, holeRadius, earthMaterial, rootMaterial, glowMaterial, ceilingMaterial, seed, exitHeight);
         return chute;
     }
 
@@ -43,7 +43,7 @@ public class FallChute : MonoBehaviour
     Material m_RockMaterial;
 
     void Build(Vector3 hole, Vector3 forward, Vector3 landing, float holeRadius,
-        Material earth, Material rootMat, Material glow, Material ceilingMat, int seed)
+        Material earth, Material rootMat, Material glow, Material ceilingMat, int seed, float exitHeight)
     {
         var rng = new System.Random(seed);
         forward = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
@@ -69,7 +69,6 @@ public class FallChute : MonoBehaviour
         // --- 2. Winding chute from the shaft bottom to the exit above the landing point.
         // The path goes a -> detour point W -> exit b, with W chosen on the side the player faces so that
         // |aW| + |Wb| is about the target length. This never folds back on itself, wherever the hole opens.
-        const float exitHeight = 4.2f;
         const float targetHorizontalLength = 30f;
         var a = new Vector2(shaftBottom.x, shaftBottom.z);
         var landing2 = new Vector2(landing.x, landing.z);
