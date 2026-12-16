@@ -803,8 +803,9 @@ MonoBehaviour:
   leftHandEuler: {x: -17, y: -1.7, z: 83.8}
   leftFingerBend: {x: 12, y: 25, z: 15}
   leftFingerSpread: 0.35
-  leftThumbAim: {x: 0, y: 0.17, z: 1}
-  leftThumbLength: {x: 0.5, y: 1}
+  leftThumbAim: {x: 0.16, y: 0.17, z: 1}
+  leftThumbSwing: 27
+  leftThumbLength: {x: 1, y: 1}
   shoulderDrop: 0.22
   shoulderWidth: 0.17
   shoulderBack: 0.06

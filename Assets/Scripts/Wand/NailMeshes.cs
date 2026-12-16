@@ -8,8 +8,16 @@ using UnityEngine;
 public static class NailMeshes
 {
     const int Segments = 28, Rings = 5;
-    // The outline is a superellipse: a round base and sides that run nearly straight up to a gently rounded end.
-    const float BaseRoundness = 2.3f, EndRoundness = 2.7f;
+
+    /// <summary>A nail's outline, a superellipse (2 = round, more = squarer, at its base and at its end), and its part of
+    /// the texture.</summary>
+    public struct Style
+    {
+        public float baseRoundness, endRoundness;
+        public Rect uv;
+    }
+
+    static readonly Style Finger = new Style { baseRoundness = 2.3f, endRoundness = 2.7f, uv = new Rect(0f, 0f, 0.5f, 1f) };
     // The plate is a little bigger than its patch, so its sides and base tuck under the skin around it ...
     const float Wider = 1.04f;
     // ... and its end stands out over the fingertip (share of the nail's length).
@@ -18,7 +26,7 @@ public static class NailMeshes
 
     /// <summary>
     /// Adds one nail. The patch is its triangles' corners, three by three (hand space); along points from the last joint
-    /// to the fingertip. UV: u across the nail, v from its base (0) to its end (1).
+    /// to the fingertip.
     /// </summary>
     public static void Add(List<Vector3> patch, Vector3 along, List<Vector3> vertices, List<Vector3> normals,
         List<Vector2> uvs, List<int> triangles)
@@ -56,8 +64,18 @@ public static class NailMeshes
             raise = Mathf.Max(raise, q.z - Height(curve, (q.x - middleX) / halfWidth, (q.y - middleY) / (0.5f * length)));
         raise += Lift;
 
-        Vector3 At(Vector2 n) => centre + x * (middleX + n.x * halfWidth) + y * (middleY + n.y * 0.5f * length)
-                                 + up * (Height(curve, n.x, n.y) + raise);
+        curve[0] += raise;
+        AddPlate(centre + x * middleX + y * middleY, x, y, up, halfWidth, 0.5f * length, curve, Finger, vertices, normals, uvs, triangles);
+    }
+
+    /// <summary>
+    /// Adds a nail plate: its middle (on the plane its curve's heights are measured from), its axes and measures. UV: u
+    /// across the nail, v from its base to its end, within the style's part of the texture.
+    /// </summary>
+    public static void AddPlate(Vector3 middle, Vector3 x, Vector3 y, Vector3 up, float halfWidth, float halfLength, float[] curve,
+        Style style, List<Vector3> vertices, List<Vector3> normals, List<Vector2> uvs, List<int> triangles)
+    {
+        Vector3 At(Vector2 n) => middle + x * (n.x * halfWidth) + y * (n.y * halfLength) + up * Height(curve, n.x, n.y);
         Vector3 NormalAt(Vector2 n)
         {
             const float E = 0.02f;
@@ -70,7 +88,7 @@ public static class NailMeshes
         {
             vertices.Add(position);
             normals.Add(normal);
-            uvs.Add(new Vector2(0.5f + 0.5f * n.x, 0.5f + 0.5f * n.y));
+            uvs.Add(Rect.NormalizedToPoint(style.uv, new Vector2(0.5f + 0.5f * n.x, 0.5f + 0.5f * n.y)));
         }
         void Strip(int inner, int outer)
         {
@@ -87,7 +105,7 @@ public static class NailMeshes
         for (int r = 1; r <= Rings; r++)
             for (int s = 0; s < Segments; s++)
             {
-                Vector2 n = Outline(s) * Mathf.Sqrt((float)r / Rings); // closer together towards the edge
+                Vector2 n = Outline(s, style) * Mathf.Sqrt((float)r / Rings); // closer together towards the edge
                 Vertex(At(n), NormalAt(n), n);
             }
         for (int s = 0; s < Segments; s++)
@@ -100,7 +118,7 @@ public static class NailMeshes
         for (int under = 0; under < 2; under++)
             for (int s = 0; s < Segments; s++)
             {
-                Vector2 n = Outline(s);
+                Vector2 n = Outline(s, style);
                 Vector3 outward = (x * n.x + y * n.y).normalized;
                 Vertex(At(n) - (up + outward * 0.3f) * (under * Thickness), (outward + up * 0.5f).normalized, n);
             }
@@ -108,15 +126,23 @@ public static class NailMeshes
     }
 
     /// <summary>The nail's outline in its own measures (-1..1 across and along).</summary>
-    static Vector2 Outline(int segment)
+    static Vector2 Outline(int segment, Style style)
     {
         float angle = 2f * Mathf.PI * segment / Segments;
         float c = Mathf.Cos(angle), s = Mathf.Sin(angle);
-        float power = 2f / (s < 0f ? BaseRoundness : EndRoundness);
+        float power = 2f / (s < 0f ? style.baseRoundness : style.endRoundness);
         return new Vector2(Mathf.Sign(c) * Mathf.Pow(Mathf.Abs(c), power), Mathf.Sign(s) * Mathf.Pow(Mathf.Abs(s), power));
     }
 
-    static float Height(float[] k, float x, float y) => k[0] + k[1] * x + k[2] * y + k[3] * x * x + k[4] * y * y;
+    /// <summary>Where a point (in the nail's own measures) is: below 1 inside the outline, 1 on it, more outside.</summary>
+    public static float Norm(float x, float y, Style style)
+    {
+        float power = y < 0f ? style.baseRoundness : style.endRoundness;
+        return Mathf.Pow(Mathf.Pow(Mathf.Abs(x), power) + Mathf.Pow(Mathf.Abs(y), power), 1f / power);
+    }
+
+    /// <summary>The plate's height over its plane: level, slopes across and along, bends across and along.</summary>
+    public static float Height(float[] k, float x, float y) => k[0] + k[1] * x + k[2] * y + k[3] * x * x + k[4] * y * y;
 
     /// <summary>Least squares fit of Height to the points.</summary>
     static float[] FitCurve(List<Vector3> points, float middleX, float middleY, float halfWidth, float halfLength)

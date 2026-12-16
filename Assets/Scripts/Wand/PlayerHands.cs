@@ -64,9 +64,13 @@ public class PlayerHands : MonoBehaviour
     [Tooltip("How much of the model's fan the open left hand's fingers keep (0 = all turned to run along the middle finger, 1 = spread as modelled). A finger never turns into the one next to it.")]
     [SerializeField] private float leftFingerSpread = 0.35f;
     [Tooltip("Where the left thumb points, in the left controller's space (+Z = where the controller points, +Y = its top): a little above +Z, so it lies level while the controller is held tilted down a little.")]
-    [SerializeField] private Vector3 leftThumbAim = new Vector3(0f, 0.17f, 1f);
+    [SerializeField] private Vector3 leftThumbAim = new Vector3(0.16f, 0.17f, 1f);
+    [Tooltip("How far the left thumb's base swings out in front of the palm (degrees), so the thumb stands off it rather than lying along its edge.")]
+    [SerializeField] private float leftThumbSwing = 27f;
     [Tooltip("The left thumb's phalanges' lengths (proximal, distal), as shares of the model's.")]
-    [SerializeField] private Vector2 leftThumbLength = new Vector2(0.5f, 1f);
+    [SerializeField] private Vector2 leftThumbLength = new Vector2(1f, 1f);
+    [Tooltip("How much flesh comes off the outside of the left thumb's base, between the wrist and its first knuckle (m); the model's bulges there.")]
+    [SerializeField] private float leftThumbBaseSlim = 0.0055f;
 
     [Header("Sleeves")]
     [Tooltip("Where the shoulders are, from the head: down, sideways (each side) and back (m). The sleeves run from the cuff towards them, so the arms always reach to the body.")]
@@ -249,6 +253,7 @@ public class PlayerHands : MonoBehaviour
                 var pivot = new Vector3(0f, 0f, 0.05f);
                 wand.localPosition += wandRotation * (wandShift + pivot - tilt * pivot);
                 wand.localRotation = wandRotation * tilt;
+                PressOnWand(hand.Find("Mesh"), wand);
             }
         }
 
@@ -260,7 +265,7 @@ public class PlayerHands : MonoBehaviour
             // thumb short and level beside them.
             var leftRotation = Quaternion.Euler(leftHandEuler);
             var open = Grip.Open(leftFingerBend, leftFingerSpread, Quaternion.Inverse(leftRotation) * leftThumbAim.normalized,
-                leftThumbLength);
+                leftThumbLength, leftThumbSwing, leftThumbBaseSlim);
             var hand = BuildHand(leftHandModel, true, m_LeftRig, "LeftHand", ref open, out var wrist);
             if (hand != null)
             {
@@ -270,6 +275,26 @@ public class PlayerHands : MonoBehaviour
             }
         }
         UpdateSleeves();
+    }
+
+    /// <summary>The thumb's pad gives where it presses on the wand: skin inside the wand moves out onto its surface.</summary>
+    static void PressOnWand(Transform hand, Transform wand)
+    {
+        var mesh = hand.GetComponent<MeshFilter>().sharedMesh;
+        var vertices = mesh.vertices;
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            Vector3 p = wand.InverseTransformPoint(hand.TransformPoint(vertices[i]));
+            if (p.z < 0f || p.z > WandLength)
+                continue;
+            var across = new Vector2(p.x, p.y);
+            float surface = WandMeshes.Radius(p.z, WandLength) + 0.0001f;
+            if (across.magnitude >= surface || across.magnitude < 1e-5f)
+                continue;
+            across *= surface / across.magnitude;
+            vertices[i] = hand.InverseTransformPoint(wand.TransformPoint(new Vector3(across.x, across.y, p.z)));
+        }
+        mesh.vertices = vertices;
     }
 
     // ---------------------------------------------------------------- hands
@@ -290,9 +315,13 @@ public class PlayerHands : MonoBehaviour
         public Vector3 fingerBend, thumbAim;
         public float fingerSpread;
         public Vector2 thumbLength;
+        public float thumbSwing; // how far its metacarpal swings out in front of the palm (degrees)
+        public float thumbBaseSlim; // how much comes off the outside of its base (m)
         public static Grip Fist => new Grip { fist = true };
-        public static Grip Open(Vector3 fingerBend, float fingerSpread, Vector3 thumbAim, Vector2 thumbLength) =>
-            new Grip { open = true, fingerBend = fingerBend, fingerSpread = fingerSpread, thumbAim = thumbAim, thumbLength = thumbLength };
+        public static Grip Open(Vector3 fingerBend, float fingerSpread, Vector3 thumbAim, Vector2 thumbLength, float thumbSwing,
+            float thumbBaseSlim) =>
+            new Grip { open = true, fingerBend = fingerBend, fingerSpread = fingerSpread, thumbAim = thumbAim, thumbLength = thumbLength,
+                thumbSwing = thumbSwing, thumbBaseSlim = thumbBaseSlim };
         public static Grip Pointer => new Grip { pointer = true, thumbOnTop = true, radius = HandleRadius };
     }
 
@@ -414,6 +443,7 @@ public class PlayerHands : MonoBehaviour
         var open = new Mesh();
         smr.BakeMesh(open, true);
         var openVertices = open.vertices;
+        var openNormals = open.normals;
         var weights = smr.sharedMesh.boneWeights;
         var positions = new Vector3[openVertices.Length];
         for (int i = 0; i < openVertices.Length; i++)
@@ -433,6 +463,12 @@ public class PlayerHands : MonoBehaviour
         Vector3 thumbSide = bones.TryGetValue("ThumbMetacarpal", out var thumbBone)
             ? Vector3.right * Mathf.Sign(space.InverseTransformPoint(thumbBone.position).x - wrist.x)
             : (left ? Vector3.right : Vector3.left);
+        // Where each bit of skin is on the open hand, for the skin's map (Skin.shader): across (towards the thumb), along,
+        // and how much it faces up out of the back of the hand.
+        var places = new Vector4[positions.Length];
+        for (int i = 0; i < places.Length; i++)
+            places[i] = new Vector4(positions[i].x * thumbSide.x, positions[i].z,
+                space.InverseTransformDirection(smr.transform.TransformDirection(openNormals[i])).normalized.y, 0f);
 
         // The thumb closes last and also stops on the index finger, so it rests on it instead of sinking in.
         var obstacles = new List<Capsule>();
@@ -550,8 +586,10 @@ public class PlayerHands : MonoBehaviour
 
         var posed = new Mesh();
         smr.BakeMesh(posed, true);
-        var mesh = CutHand(posed, smr.transform, space, wrist, name);
-        var nails = Nails(posed, smr.transform, space, bones);
+        var mesh = CutHand(posed, smr.transform, space, wrist, places, name);
+        var nails = Nails(posed, smr.transform, space, bones, mesh);
+        if (grip.thumbBaseSlim > 0f && bones.TryGetValue("ThumbProximal", out var thumbKnuckle))
+            SlimThumbBase(mesh, space.InverseTransformPoint(thumbKnuckle.position), thumbSide, grip.thumbBaseSlim);
         DestroyImmediateSafe(posed);
         DestroyImmediateSafe(space.gameObject);
 
@@ -563,9 +601,41 @@ public class PlayerHands : MonoBehaviour
         return root;
     }
 
+    /// <summary>Takes flesh off the outside of the thumb's base, so the hand's edge runs evenly from the wrist to the thumb:
+    /// the skin there moves in, most between the wrist and the thumb's first knuckle, fading out towards the wrist, the
+    /// free thumb and the palm. The bones stay.</summary>
+    static void SlimThumbBase(Mesh mesh, Vector3 knuckle, Vector3 thumbSide, float amount)
+    {
+        Vector3 outward = (thumbSide * 0.8f + Vector3.down * 0.6f).normalized; // the palm faces -Y
+        float edge = Vector3.Dot(knuckle, outward);
+        float Inward(Vector3 p)
+        {
+            float z = p.z - knuckle.z;
+            return amount * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.036f, -0.010f, z))
+                   * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(-0.004f, 0.018f, z))
+                   * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.032f, 0f, Vector3.Dot(p, outward) - edge));
+        }
+        const float Step = 0.0005f;
+        var vertices = mesh.vertices;
+        var normals = mesh.normals;
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            Vector3 p = vertices[i];
+            // The normal turns with the skin (the inverse transpose of the move's derivative).
+            var slope = new Vector3(Inward(p + Vector3.right * Step) - Inward(p - Vector3.right * Step),
+                Inward(p + Vector3.up * Step) - Inward(p - Vector3.up * Step),
+                Inward(p + Vector3.forward * Step) - Inward(p - Vector3.forward * Step)) / (2f * Step);
+            normals[i] = (normals[i] + slope * (Vector3.Dot(outward, normals[i]) / (1f - Vector3.Dot(outward, slope)))).normalized;
+            vertices[i] = p - outward * Inward(p);
+        }
+        mesh.vertices = vertices;
+        mesh.normals = normals;
+        mesh.RecalculateBounds();
+    }
+
     /// <summary>The posed hand's fingernails, in the hand's space. The model marks where they are: the faces of its second
-    /// material. Null if it has none.</summary>
-    static Mesh Nails(Mesh posed, Transform renderer, Transform space, Dictionary<string, Transform> bones)
+    /// material. Null if it has none. The thumb, whose nail is unlike the model's, gets its shape here too (in hand).</summary>
+    static Mesh Nails(Mesh posed, Transform renderer, Transform space, Dictionary<string, Transform> bones, Mesh hand)
     {
         if (posed.subMeshCount < 2)
             return null;
@@ -601,7 +671,23 @@ public class PlayerHands : MonoBehaviour
         var uvs = new List<Vector2>();
         var triangles = new List<int>();
         foreach (var finger in fingers)
+        {
+            if (bones.TryGetValue("ThumbDistal", out var thumb) && bones.TryGetValue("ThumbProximal", out var knuckle)
+                && finger.joint == space.InverseTransformPoint(thumb.position) && finger.patch.Count >= 3)
+            {
+                Vector3 facing = Vector3.zero, middle = Vector3.zero;
+                for (int i = 0; i + 2 < finger.patch.Count; i += 3)
+                {
+                    facing += Vector3.Cross(finger.patch[i + 1] - finger.patch[i], finger.patch[i + 2] - finger.patch[i]) * 1e6f;
+                    middle += finger.patch[i] * 3f / finger.patch.Count;
+                }
+                var shape = new ThumbShape(space.InverseTransformPoint(knuckle.position), finger.joint, finger.tip, facing);
+                shape.Apply(hand, middle);
+                shape.AddNail(vertices, normals, uvs, triangles);
+                continue;
+            }
             NailMeshes.Add(finger.patch, finger.tip - finger.joint, vertices, normals, uvs, triangles);
+        }
         var mesh = new Mesh { name = "Nails" };
         mesh.SetVertices(vertices);
         mesh.SetNormals(normals);
@@ -695,16 +781,15 @@ public class PlayerHands : MonoBehaviour
     }
 
     /// <summary>The posed model, baked, in the hand's space and cut down to the hand and ForearmStub of the forearm
-    /// (a pair of arms loses the other one).</summary>
-    static Mesh CutHand(Mesh baked, Transform renderer, Transform space, Vector3 wrist, string name)
+    /// (a pair of arms loses the other one). Its UVs are the vertices' places on the open hand.</summary>
+    static Mesh CutHand(Mesh baked, Transform renderer, Transform space, Vector3 wrist, Vector4[] places, string name)
     {
         var source = baked.vertices;
         var sourceNormals = baked.normals;
-        var sourceUVs = baked.uv;
         var map = new int[source.Length];
         var vertices = new List<Vector3>();
         var normals = new List<Vector3>();
-        var uvs = new List<Vector2>();
+        var uvs = new List<Vector4>();
         for (int i = 0; i < source.Length; i++)
         {
             map[i] = -1;
@@ -716,7 +801,7 @@ public class PlayerHands : MonoBehaviour
             normals.Add(i < sourceNormals.Length
                 ? space.InverseTransformDirection(renderer.TransformDirection(sourceNormals[i])).normalized
                 : Vector3.up);
-            uvs.Add(i < sourceUVs.Length ? sourceUVs[i] : Vector2.zero);
+            uvs.Add(places[i]);
         }
         var triangles = new List<int>();
         for (int sub = 0; sub < baked.subMeshCount; sub++)
@@ -975,7 +1060,8 @@ public class PlayerHands : MonoBehaviour
 
     /// <summary>
     /// The open hand's thumb: its phalanges' lengths set to grip.thumbLength (proximal, distal; along the bones, no
-    /// thinner), nearly straight, pointing along grip.thumbAim; the metacarpal takes half of the turn, the knuckle the rest. If it would
+    /// thinner), nearly straight, pointing along grip.thumbAim; the metacarpal takes half of the turn and swings
+    /// grip.thumbSwing out in front of the palm, the knuckle takes the rest. If it would
     /// touch the index finger it turns out, away from it, until it doesn't.
     /// </summary>
     static float[] AimThumb(Transform space, Transform[] chain, Quaternion[] rest, Vector3[] axes, Grip grip,
@@ -1008,6 +1094,7 @@ public class PlayerHands : MonoBehaviour
             Vector3 direction = chain[3].position - chain[0].position;
             chain[0].rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(direction, aim), 0.5f)
                                 * chain[0].rotation;
+            chain[0].rotation = Quaternion.AngleAxis(grip.thumbSwing, space.right) * chain[0].rotation; // the palm faces -Y
             direction = chain[3].position - chain[1].position;
             chain[1].rotation = Quaternion.FromToRotation(direction, aim) * chain[1].rotation;
             float gap = float.MaxValue;
@@ -1019,6 +1106,8 @@ public class PlayerHands : MonoBehaviour
                 break;
         }
         PoseLog += "open thumb outward " + outward + "\n";
+        for (int k = 0; k < 4; k++)
+            PoseLog += "TJ " + space.InverseTransformPoint(chain[k].position).ToString("F4") + "\n";
         angles[0] = outward;
         return angles;
     }
