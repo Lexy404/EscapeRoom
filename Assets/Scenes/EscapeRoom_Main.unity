@@ -784,6 +784,7 @@ MonoBehaviour:
   leftHandModel: {fileID: 919132149155446097, guid: 8f4c82d87909e4291b419bcc72032e47, type: 3}
   handLength: 0.18
   skinMaterial: {fileID: 2100000, guid: f2962047d5d5e4b3b901539322ea7d39, type: 2}
+  nailMaterial: {fileID: 2100000, guid: fd8cffb49529444a09b21c30f3ed6c6c, type: 2}
   robeMaterial: {fileID: 2100000, guid: f20d2874866724f0b981930bd6c963bf, type: 2}
   robeLiningMaterial: {fileID: 2100000, guid: 9da7128c301b8435ba443a28607d2a25, type: 2}
   wandMaterial: {fileID: 2100000, guid: 9470e05f6759f42949ac9f37aa5a6ee5, type: 2}
@@ -796,6 +797,8 @@ MonoBehaviour:
   wandYaw: 8
   thumbTipBack: 0.02
   thumbTipAngle: 30
+  wandShift: {x: -0.00225, y: 0.003, z: 0}
+  wandTilt: {x: -2, y: 0, z: 0}
   leftHandPosition: {x: -0.001, y: -0.016, z: -0.049}
   leftHandEuler: {x: -17, y: -1.7, z: 83.8}
   leftFingerBend: {x: 12, y: 25, z: 15}

@@ -25,6 +25,8 @@ public class PlayerHands : MonoBehaviour
 
     [Header("Materials")]
     [SerializeField] private Material skinMaterial;
+    [Tooltip("The fingernails; none = no nails.")]
+    [SerializeField] private Material nailMaterial;
     [SerializeField] private Material robeMaterial;
     [SerializeField] private Material robeLiningMaterial;
     [SerializeField] private Material wandMaterial;
@@ -50,6 +52,10 @@ public class PlayerHands : MonoBehaviour
     [SerializeField] private float thumbTipBack = 0.02f;
     [Tooltip("...and how high on the wand's side (degrees: 0 = level with its axis, 90 = on top).")]
     [SerializeField] private float thumbTipAngle = 30f;
+    [Tooltip("Final fit of the wand in the finished hand (the fingers don't follow): how far it moves, in its own axes (m; -X = towards the thumb, +Y = towards the index finger) ...")]
+    [SerializeField] private Vector3 wandShift = new Vector3(-0.00225f, 0.003f, 0f);
+    [Tooltip("... and how it tilts about the middle of the grip (degrees).")]
+    [SerializeField] private Vector3 wandTilt = new Vector3(-2f, 0f, 0f);
     [SerializeField] private Vector3 leftHandPosition = new Vector3(-0.001f, -0.016f, -0.049f);
     [Tooltip("The left hand upright: knuckles one above the other, thumb on top, palm facing in, pointing forward.")]
     [SerializeField] private Vector3 leftHandEuler = new Vector3(-17f, -1.7f, 83.8f);
@@ -236,6 +242,13 @@ public class PlayerHands : MonoBehaviour
                                      * Quaternion.Inverse(Quaternion.LookRotation(alongHand, backOfHand));
                 hand.localPosition = wand.localPosition - hand.localRotation * grip.a;
                 AddSleeve(hand, wrist, rightWristBend, 1f);
+
+                // The fingers are posed against capsules, the skin is a little off them: the wand moves from the middle
+                // finger to the thumb, so it touches neither from the inside nor leaves a gap.
+                var tilt = Quaternion.Euler(wandTilt);
+                var pivot = new Vector3(0f, 0f, 0.05f);
+                wand.localPosition += wandRotation * (wandShift + pivot - tilt * pivot);
+                wand.localRotation = wandRotation * tilt;
             }
         }
 
@@ -538,13 +551,64 @@ public class PlayerHands : MonoBehaviour
         var posed = new Mesh();
         smr.BakeMesh(posed, true);
         var mesh = CutHand(posed, smr.transform, space, wrist, name);
+        var nails = Nails(posed, smr.transform, space, bones);
         DestroyImmediateSafe(posed);
         DestroyImmediateSafe(space.gameObject);
 
         var root = new GameObject(name).transform;
         root.SetParent(parent, false);
         CreateMeshObject("Mesh", root, mesh, skinMaterial);
+        if (nails != null && nailMaterial != null)
+            CreateMeshObject("Nails", root, nails, nailMaterial);
         return root;
+    }
+
+    /// <summary>The posed hand's fingernails, in the hand's space. The model marks where they are: the faces of its second
+    /// material. Null if it has none.</summary>
+    static Mesh Nails(Mesh posed, Transform renderer, Transform space, Dictionary<string, Transform> bones)
+    {
+        if (posed.subMeshCount < 2)
+            return null;
+        // Each nail's triangles belong to the finger whose last bone is nearest.
+        var fingers = new List<(Vector3 joint, Vector3 tip, List<Vector3> patch)>();
+        foreach (var finger in FingerOrder)
+            if (bones.TryGetValue(finger + "Distal", out var joint) && bones.TryGetValue(finger + "Tip", out var tip))
+                fingers.Add((space.InverseTransformPoint(joint.position), space.InverseTransformPoint(tip.position), new List<Vector3>()));
+        if (fingers.Count == 0)
+            return null;
+        var source = posed.vertices;
+        var marked = posed.GetTriangles(1);
+        for (int i = 0; i + 2 < marked.Length; i += 3)
+        {
+            var corners = new Vector3[3];
+            for (int k = 0; k < 3; k++)
+                corners[k] = space.InverseTransformPoint(renderer.TransformPoint(source[marked[i + k]]));
+            Vector3 centre = (corners[0] + corners[1] + corners[2]) / 3f;
+            float nearest = 0.03f; // further off: the other hand of a pair
+            List<Vector3> patch = null;
+            foreach (var finger in fingers)
+            {
+                float distance = SegmentSegmentDistance(centre, centre, finger.joint, finger.tip);
+                if (distance >= nearest)
+                    continue;
+                nearest = distance;
+                patch = finger.patch;
+            }
+            patch?.AddRange(corners);
+        }
+        var vertices = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var triangles = new List<int>();
+        foreach (var finger in fingers)
+            NailMeshes.Add(finger.patch, finger.tip - finger.joint, vertices, normals, uvs, triangles);
+        var mesh = new Mesh { name = "Nails" };
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     /// <summary>

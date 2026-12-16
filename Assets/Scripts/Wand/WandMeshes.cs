@@ -10,8 +10,8 @@ public static class WandMeshes
     /// </summary>
     public static Mesh Wand(float length)
     {
-        var profile = Profile(length);
-        const int sides = 8;
+        var profile = Smooth(Profile(length), 4);
+        const int sides = 20;
         var vertices = new List<Vector3>();
         var normals = new List<Vector3>();
         var uvs = new List<Vector2>();
@@ -39,7 +39,7 @@ public static class WandMeshes
             for (int s = 0; s < sides; s++)
             {
                 int a = i * ring + s, b = a + ring;
-                triangles.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
+                triangles.AddRange(new[] { a, a + 1, b, a + 1, b + 1, b });
             }
         var mesh = new Mesh { name = "Wand" };
         mesh.SetVertices(vertices);
@@ -48,6 +48,39 @@ public static class WandMeshes
         mesh.SetTriangles(triangles, 0);
         mesh.RecalculateBounds();
         return mesh;
+    }
+
+    /// <summary>
+    /// A rounder version of a profile, with the given number of steps between its points. It runs through the same
+    /// points and never swells past them (monotone cubic), so a hand fitted to Radius still fits.
+    /// </summary>
+    static List<Vector2> Smooth(List<Vector2> points, int steps)
+    {
+        int n = points.Count;
+        var slope = new float[n - 1]; // of each piece
+        for (int i = 0; i < n - 1; i++)
+            slope[i] = (points[i + 1].y - points[i].y) / Mathf.Max(1e-5f, points[i + 1].x - points[i].x);
+        var tangent = new float[n];
+        for (int i = 1; i < n - 1; i++)
+            tangent[i] = slope[i - 1] * slope[i] <= 0f ? 0f : 2f * slope[i - 1] * slope[i] / (slope[i - 1] + slope[i]);
+        var result = new List<Vector2> { points[0] };
+        for (int i = 0; i < n - 1; i++)
+        {
+            float dx = points[i + 1].x - points[i].x;
+            if (dx < 1e-5f || i == n - 2)
+            {
+                result.Add(points[i + 1]); // the flat end and the very tip
+                continue;
+            }
+            for (int s = 1; s <= steps; s++)
+            {
+                float t = s / (float)steps, t2 = t * t, t3 = t2 * t;
+                float y = (2f * t3 - 3f * t2 + 1f) * points[i].y + (t3 - 2f * t2 + t) * dx * tangent[i]
+                          + (3f * t2 - 2f * t3) * points[i + 1].y + (t3 - t2) * dx * tangent[i + 1];
+                result.Add(new Vector2(points[i].x + dx * t, y));
+            }
+        }
+        return result;
     }
 
     static List<Vector2> s_RadiusProfile;
