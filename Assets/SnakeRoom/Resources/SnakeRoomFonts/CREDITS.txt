@@ -1,0 +1,4 @@
+Creepster-Regular.ttf - font "Creepster" by Font Diner, Inc.
+License: SIL Open Font License 1.1 (free for games, may be included in the game).
+Source: https://fonts.google.com/specimen/Creepster
+Used only for the blood-red writing on the walls of the snake room (SnakeRoomStage10).

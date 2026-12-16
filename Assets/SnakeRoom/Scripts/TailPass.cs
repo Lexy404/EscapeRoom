@@ -64,12 +64,18 @@ public class TailPass : MonoBehaviour
     [Header("Stage 4e - the tail is atmosphere only")]
     [Tooltip("On (the default): the tail only moves, rustles and shows in the puddle. It does not petrify, does not warn, does not block the player, and its body bends away from the player so it never passes through the body or the camera. Off: the stage 4d danger and blocking come back (Harmful, Block Player and the contact settings above apply again). Set it before pressing Play.")]
     public bool atmosphereOnly = true;
+    [Tooltip("Stage 10: the tail is a SOLID obstacle that never hurts. The player cannot walk through it (it has colliders) and has to wait until it has passed; it never petrifies, never warns, never stops or turns back for the player. On = this behaviour (works together with Atmosphere Only).")]
+    public bool solidObstacle = true;
     [Tooltip("In atmosphere mode, parts of the tail stay at least this far (metres, flat) from the player's head, beyond their own skin.")]
     public float visualClearance = 0.6f;
 
     [Header("Stage 5a - smooth procedural tail")]
     [Tooltip("The smooth skin of the tail (made by SnakeRoom > Upgrade Room (Stage 5a)). While it is shown, the old round parts are hidden (they still move, so nothing else changes).")]
     public SnakeSkin skin;
+
+    // Stage 8: the head's body wriggles with 0.85 rad for every 0.7 m. Here the parts are 0.5 m apart, so about 0.61 rad per part is the same wave:
+    // the tail then moves like the continuation of the same body (before: 0.65).
+    const float TailWavePerPart = 0.61f;
 
     static readonly HashSet<Collider> s_Colliders = new HashSet<Collider>();
 
@@ -276,6 +282,21 @@ public class TailPass : MonoBehaviour
             skin.SetVisible(false);
     }
 
+    bool m_StoneFrozen;
+
+    // Stage 11: switches the tail's colliders (the same rule as when the parts are built).
+    void SetPartColliders(bool on)
+    {
+        if (m_Parts == null)
+            return;
+        foreach (var part in m_Parts)
+        {
+            var c = part != null ? part.GetComponent<Collider>() : null;
+            if (c != null)
+                c.enabled = on && blockPlayer && (!atmosphereOnly || solidObstacle);
+        }
+    }
+
     void OnDestroy()
     {
         if (m_Parts == null)
@@ -342,7 +363,7 @@ public class TailPass : MonoBehaviour
             if (c == null)
                 c = part.gameObject.AddComponent<SphereCollider>();
             c.radius = 0.5f;
-            c.enabled = blockPlayer && !atmosphereOnly;
+            c.enabled = blockPlayer && (!atmosphereOnly || solidObstacle);
             s_Colliders.Add(c);
         }
     }
@@ -424,14 +445,14 @@ public class TailPass : MonoBehaviour
     {
         int n = m_Parts.Length;
         var cam = Camera.main;
-        bool avoid = atmosphereOnly && cam != null;
+        bool avoid = atmosphereOnly && !solidObstacle && cam != null;
         Vector3 viewer = avoid ? cam.transform.position : Vector3.zero;
         for (int i = 0; i < n; i++)
         {
             Vector3 p = PointAt(sHead - i * partSpacing, out Vector3 tangent);
             Vector3 side = new Vector3(-tangent.z, 0f, tangent.x);
             if (side.sqrMagnitude > 0.0001f)
-                p += side.normalized * (Mathf.Sin(wave - i * 0.65f) * undulation * (0.35f + 0.65f * i / (n - 1f)));
+                p += side.normalized * (Mathf.Sin(wave - i * TailWavePerPart) * undulation * (0.35f + 0.65f * i / (n - 1f)));
             if (avoid)
                 p = PushAwayFromViewer(p, m_Radius[i], viewer);
             p.y = Mathf.Max(p.y, m_FloorY + m_Radius[i]);       // never sinks into the floor
@@ -525,10 +546,27 @@ public class TailPass : MonoBehaviour
 
     public bool Play()
     {
+        return PlayTowards(Vector3.zero, false);
+    }
+
+    /// <summary>
+    /// Stage 8: the same as Play(), but the tail leaves the room through the hole that is nearest to "exitNear" (a world point). The controller passes the hole
+    /// the head just went into: the body follows the head, so the tail slides across the room and into the same side, as one snake.
+    /// </summary>
+    public bool PlayTowards(Vector3 exitNear, bool useExit)
+    {
         m_Withdrawing = false;
         if (m_Playing || m_Parts == null || route == null || route.Length < 4)
             return false;
-        BuildPath(Random.value < 0.5f);
+        bool reverse = Random.value < 0.5f;
+        if (useExit)
+        {
+            int last = route.Length - 2;
+            float forwardExit = Vector3.Distance(transform.TransformPoint(route[last]), exitNear);     // the exit when played from the first point
+            float reverseExit = Vector3.Distance(transform.TransformPoint(route[1]), exitNear);       // the exit when played backwards
+            reverse = reverseExit < forwardExit;
+        }
+        BuildPath(reverse);
         // The head is out near the tail's route (or its holes): wait, the head and the tail must never overlap.
         m_Playing = true;                    // (PathNear only answers while "playing")
         bool headInTheWay = m_Room != null && m_Room.basilisk != null && m_Room.basilisk.HeadInTheWayOf(this);
@@ -544,6 +582,11 @@ public class TailPass : MonoBehaviour
         Danger = 0f;
         m_Wave = Random.value * 6.28f;
         m_Playing = true;
+        if (m_StoneFrozen)
+        {
+            m_StoneFrozen = false;
+            SetPartColliders(true);
+        }
         tail.position = transform.position;
         tail.rotation = Quaternion.identity;
         tail.gameObject.SetActive(true);
@@ -571,6 +614,17 @@ public class TailPass : MonoBehaviour
     {
         if (!m_Playing)
             return;
+        // Stage 11: the snake is stone, so its tail is stone too: it stays exactly where it is and does not move at all.
+        // (Its colliders are switched off, so a stone tail can never block the way to the gate. They come back with the next pass.)
+        if (m_Room != null && m_Room.basilisk != null && m_Room.basilisk.IsStone)
+        {
+            if (!m_StoneFrozen)
+            {
+                m_StoneFrozen = true;
+                SetPartColliders(false);
+            }
+            return;
+        }
         // The player left the room (e.g. through the open gate): the tail simply vanishes, the next one comes later.
         if (m_Room != null && !m_Room.PlayerInside)
         {
@@ -585,7 +639,7 @@ public class TailPass : MonoBehaviour
         float nextWave = m_Wave + waveSpeed * dt;
         Place(nextS, nextWave, m_Next);
 
-        bool pressing = !atmosphereOnly && WouldTouchPlayer(m_Next, m_Cur);      // (atmosphere mode: the body bends round the player instead of stopping)
+        bool pressing = !atmosphereOnly && !solidObstacle && WouldTouchPlayer(m_Next, m_Cur);      // (atmosphere mode: the body bends round the player instead of stopping)
         if (pressing)
         {
             // Something is in the way: stand still (the wriggle stops too), and slide back out if it stays that way.
@@ -626,7 +680,7 @@ public class TailPass : MonoBehaviour
     /// <summary>Can the tail hurt the player right now? Not in the safe start area, in the ending, after the win, or during a reset.</summary>
     bool CanHurt()
     {
-        if (atmosphereOnly || !harmful || m_Room == null || !m_Room.TailMayHurt)
+        if (atmosphereOnly || solidObstacle || !harmful || m_Room == null || !m_Room.TailMayHurt)
             return false;
         return !m_Room.InSpawnSafeArea(SnakeRoomUtil.PlayerHead());
     }

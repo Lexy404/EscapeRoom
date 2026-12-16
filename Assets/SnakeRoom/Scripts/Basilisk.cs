@@ -286,11 +286,32 @@ public class Basilisk : MonoBehaviour
     [Tooltip("The view counts as 'straight at the snake' when the eyes are within about this many degrees of the middle of the view (head direction, no eye tracking).")]
     public float directLookDegrees = 22f;
 
+    [Header("Stage 8 - the head comes to the fire, the shield protects, a warning before the beams")]
+    [Tooltip("While the fire burns, the head and neck really stretch towards the bowl (not only the head turning), hesitate, weave and look it over. When the fire goes out it draws back and looks for the player again.")]
+    public bool fireApproach = true;
+    [Tooltip("The head never comes closer than this (metres) to the flame, so it never touches the bowl.")]
+    public float fireStopDistance = 2.3f;
+    [Tooltip("At most this far (metres) from its normal spot.")]
+    public float fireApproachMax = 5.5f;
+    [Tooltip("Speed (metres per second) of stretching towards the fire. Slow = threatening.")]
+    public float fireApproachSpeed = 1.5f;
+    [Tooltip("On = while the player carries the shield (Leviosa) and holds it between themselves and the snake, the beams and the gaze cannot petrify them.")]
+    public bool shieldProtects = true;
+    [Tooltip("How close (metres) the shield's middle must be to the line from the eyes to the player's head or chest.")]
+    public float shieldCoverRadius = 0.65f;
+    [Tooltip("A short low swell is heard when the head starts to come out (just before the beams are armed).")]
+    public bool armWarningSound = true;
+    [Tooltip("Stage 8b: how eager the snake is about the burning bowl. 0 = calm (stage 8). 1 = it stretches faster, darts forward now and then, bobs and sways its head and hisses.")]
+    [Range(0f, 1f)] public float fireExcitement = 1f;
+
     const float RoomTop = 7f;                     // the ceiling's underside, in the room's own coordinates (the builder's room is 7 m high)
     const float MaxHeadSpeed = 5f;
     const float MinAimMoveDegrees = 10f;        // the player must really move the aim (not just stand and look) before the light can lock
     const float ShieldTurnDegreesPerSecond = 120f;
     const float ReturnBeamLength = 6f;       // metres per second: no sudden jumps of the head
+
+    // stage 8
+    float m_FireLean, m_FireLeanLimit, m_NextFireLeanCheck, m_NextFireHiss, m_NextFireHiss2, m_FireSwayScale = 1f, m_FireDance;
 
     bool m_Awake, m_Stone, m_Staring, m_Retreating;
     // stage 5b: after the head has gone back into the hole, the body is first pulled all the way in, and only then does the hatch close
@@ -511,6 +532,17 @@ public class Basilisk : MonoBehaviour
     /// <summary>The head is out of its hole (not hidden or waiting behind the hatch).</summary>
     public bool HeadOut => m_Phase != 3 && m_Phase != 4;
 
+    /// <summary>Stage 8: where the hole is that the head is in (or last used), in the world. The tail leaves through the hole nearest to it.</summary>
+    public Vector3 CurrentHolePoint
+    {
+        get
+        {
+            if (hidePoints != null && m_Slot >= 0 && m_Slot < hidePoints.Length && hidePoints[m_Slot] != null)
+                return hidePoints[m_Slot].position;
+            return transform.position;
+        }
+    }
+
     // The real eyes get their own material copy and glow less; the reflections use EyeFullColor, so the puddle shows them fully.
     void SetUpEyes()
     {
@@ -669,6 +701,7 @@ public class Basilisk : MonoBehaviour
         BeamThreat = 0f;
         m_SwayOffset = m_SwayTarget = m_SwayVel = Vector3.zero;
         m_NextSway = 0f;
+        m_FireLean = m_FireLeanLimit = 0f;
         SetEyeLife(1f);
         if (room != null)
             room.BeamDanger = 0f;
@@ -803,6 +836,10 @@ public class Basilisk : MonoBehaviour
         float length = beamLength;
         if (SnakeRoomUtil.FirstHit(eye, dir, beamLength, out var hit))
             length = hit.distance;               // walls, pillars and the floor stop the beam
+        // stage 8: the shield the player carries is a real cover: the beam ends on it, and it cannot petrify the one behind it
+        bool covered = ShieldCovers(eye, player);
+        if (covered && Vector3.Angle(dir, player - eye) < 30f)
+            length = Mathf.Min(length, Vector3.Distance(eye, shield.transform.position));
         // Looking at the fire or the shield: the beams end there instead of going on past it.
         bool distracted = shieldMode || fireMode;
         if (distracted)
@@ -818,8 +855,8 @@ public class Basilisk : MonoBehaviour
         // stage 6b: while the fire burns and the snake is drawn to it, the beams are only for show: the player can walk through them safely.
         // (Before, only the gaze was switched off here, so a beam that was still turning towards the fire, or a player standing between the
         // snake and the bowl, could still fill the petrify meter.)
-        bool inBeam = headOut && armed >= 1f && !shieldMode && !distracted && !room.IsDead && PlayerVisible && PlayerInBeam(eye, dir, length, player);
-        UpdateBeamThreat(headOut && armed >= 1f && !shieldMode && !distracted && !room.IsDead && PlayerVisible && !InSpawnGrace(player),
+        bool inBeam = headOut && armed >= 1f && !shieldMode && !distracted && !covered && !room.IsDead && PlayerVisible && PlayerInBeam(eye, dir, length, player);
+        UpdateBeamThreat(headOut && armed >= 1f && !shieldMode && !distracted && !covered && !room.IsDead && PlayerVisible && !InSpawnGrace(player),
                          inBeam, eye, dir, length, player, dt);
         if (inBeam)
         {
@@ -851,7 +888,7 @@ public class Basilisk : MonoBehaviour
 
         // 3b. Stage 4c: a long stare straight into the eyes (the way the head faces, no eye tracking). Not while the snake
         // looks at the fire or the shield (then it is not looking at the player), and never through the puddle.
-        bool gazing = gazeDanger && headOut && armed >= 1f && !distracted && !room.IsDead && PlayerVisible
+        bool gazing = gazeDanger && headOut && armed >= 1f && !distracted && !covered && !room.IsDead && PlayerVisible
                       && !InSpawnGrace(player) && PlayerStaresAtEyes(eye);
         m_Gaze = gazing ? m_Gaze + dt : Mathf.Max(0f, m_Gaze - dt * 2f);
 
@@ -900,6 +937,10 @@ public class Basilisk : MonoBehaviour
         // Parts that are still behind the hole's mouth stay on the hole's line (so the body never bends through a wall).
         if (segments == null || head == null || m_Raw == null || m_Raw.Length != segments.Length)
             return;
+        // Stage 11: a statue does not move. (The wriggle used to slow down only WHILE it was turning to stone and started again the moment it
+        // was stone, because the "petrifying" flag is switched off at that point.) The body stays exactly as it was drawn.
+        if (m_Stone)
+            return;
         RefreshMouth();
         Vector3 previous = head.position;
         Vector3 previousDirection = head.forward;
@@ -933,6 +974,7 @@ public class Basilisk : MonoBehaviour
             previousDirection = toFront;
             previous = p;
         }
+        KeepEyesInView();
         if (ProceduralBodyOn)
         {
             // stage 5b: while the snake waits behind a closed hatch its skin is not drawn at all (so nothing of it can show in the wall,
@@ -945,6 +987,80 @@ public class Basilisk : MonoBehaviour
             }
             if (shown)
                 bodySkin.Rebuild();              // stage 5a: the smooth skin follows the chain (after it has moved)
+        }
+    }
+
+    [Header("Stage 11 - the body never hides the eyes")]
+    [Tooltip("When the face is turned towards the player and a part of the body would cover the eyes (an odd pose), only the DRAWN body bends a little to the side, so the eyes stay visible. The real chain, the hole and the rules of the game are not touched.")]
+    public bool keepEyesVisible = true;
+    [Tooltip("How many parts of the body, counted from the head, may bend away.")]
+    [Range(2, 12)] public int eyeClearSegments = 8;
+    [Tooltip("Free space (metres) kept between the line of sight to the eyes and the skin of the body.")]
+    public float eyeClearMargin = 0.12f;
+    [Tooltip("The most a part of the body may be moved aside (metres).")]
+    public float eyeClearMaxShift = 0.9f;
+    [Tooltip("How fast (metres per second) the body bends away and back, so that nothing jumps.")]
+    public float eyeClearSpeed = 2.5f;
+    Vector3[] m_EyeShift;
+
+    // Stage 11: after the chain has been drawn for this frame: if one of the first parts lies on the line between the player's eyes and the snake's
+    // eyes, it is moved sideways (smoothly) until the line is free. Not when the face is turned away (no eyes to see), not while the part is still
+    // inside its hole, and never the part next to the head (so the neck stays joined to the head).
+    void KeepEyesInView()
+    {
+        if (segments == null)
+            return;
+        if (m_EyeShift == null || m_EyeShift.Length != segments.Length)
+            m_EyeShift = new Vector3[segments.Length];
+        var cam = Camera.main;
+        bool active = keepEyesVisible && !m_Stone && cam != null && HeadOut && m_Phase != 3 && eyeLeft != null && eyeRight != null;
+        Vector3 eye = Vector3.zero, dir = Vector3.forward;
+        float dist = 0f;
+        if (active)
+        {
+            eye = EyeCenter();
+            Vector3 toCam = cam.transform.position - eye;
+            dist = toCam.magnitude;
+            if (dist < 0.8f || Vector3.Dot(head.forward, toCam / dist) < 0.1f)
+                active = false;
+            else
+                dir = toCam / dist;
+        }
+        int count = Mathf.Min(eyeClearSegments, segments.Length);
+        for (int i = 0; i < segments.Length; i++)
+        {
+            Vector3 target = Vector3.zero;
+            if (active && i < count && segments[i] != null)
+            {
+                Vector3 pos = segments[i].position;
+                Vector3 v = pos - eye;
+                float along = Vector3.Dot(v, dir);
+                if (along > 0f && along < dist)
+                {
+                    Vector3 perp = v - dir * along;
+                    float d = perp.magnitude;
+                    float radius = bodySkin != null ? Mathf.Lerp(bodySkin.neckRadius, bodySkin.bulkRadius, Mathf.Clamp01(i / 3f)) : 0.55f;
+                    float clear = radius + eyeClearMargin;
+                    if (d < clear)
+                    {
+                        Vector3 away;
+                        if (d > 0.05f)
+                            away = perp / d;
+                        else
+                        {
+                            away = Vector3.Cross(dir, Vector3.up);
+                            away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.right;
+                        }
+                        float weight = Mathf.SmoothStep(0f, 1f, (i + 0.5f) / 2.5f);                              // the part next to the head hardly moves
+                        weight *= 1f - Mathf.SmoothStep(0f, 1f, (i - (count - 3f)) / 3f);                        // the far end of the bent part fades out
+                        weight *= Mathf.SmoothStep(0f, 1f, Vector3.Dot(pos - m_Mouth, m_Axis));                 // inside the hole: no move
+                        target = away * (Mathf.Min(clear - d, eyeClearMaxShift) * weight);
+                    }
+                }
+            }
+            m_EyeShift[i] = Vector3.MoveTowards(m_EyeShift[i], target, eyeClearSpeed * Time.deltaTime);
+            if (segments[i] != null && m_EyeShift[i].sqrMagnitude > 1e-8f)
+                segments[i].position += m_EyeShift[i];
         }
     }
 
@@ -1878,6 +1994,134 @@ public class Basilisk : MonoBehaviour
     }
 
     /// <summary>
+    /// Stage 8: while the fire burns, the head (and with it the neck: the body follows the head) really moves towards the bowl, along the line from where it
+    /// comes out to the flame. It hesitates, stretches again, and weaves a little, as if it studied the fire. It stops at "Fire Stop Distance" from the flame
+    /// and only goes as far as is free (no pillar, wall, tail, or the player's personal space in the way). When the fire goes out it draws back at once.
+    /// </summary>
+    Vector3 FireLeanOffset(float dt)
+    {
+        bool want = fireApproach && m_Phase == 1 && !ShieldMode && !m_Petrifying && FireBurns();
+        if (!want && m_FireLean < 0.001f && m_FireDance < 0.001f)
+        {
+            m_FireLean = 0f;
+            return Vector3.zero;
+        }
+        // stage 8c: the excited dance does not depend on how far the head can stretch (it shows even when a pillar or the distance stops the stretch)
+        m_FireDance = Mathf.MoveTowards(m_FireDance, want ? 1f : 0f, dt / (want ? 0.6f : 0.4f));
+        if (want && Time.time >= m_NextFireLeanCheck)
+        {
+            m_NextFireLeanCheck = Time.time + 0.15f;
+            m_FireLeanLimit = ComputeFireLeanLimit();
+        }
+        float ex = Mathf.Clamp01(fireExcitement);
+        // it stretches, hesitates a little, stretches again; when excited it also darts forward every few seconds
+        float wave = Mathf.Lerp(0.82f, 0.72f, ex) + Mathf.Lerp(0.18f, 0.22f, ex) * Mathf.Sin(Time.time * (0.55f + 0.9f * ex) + 1.3f);
+        float dart = ex * 0.3f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Time.time * 1.7f)), 3f);
+        float target = want ? m_FireLeanLimit * Mathf.Clamp01(wave + dart) : 0f;
+        float speed = fireApproachSpeed * (1f + 0.4f * ex) * (target > m_FireLean ? 1f : 1.6f);
+        float before = m_FireLean;
+        m_FireLean = Mathf.MoveTowards(m_FireLean, target, Mathf.Max(0.1f, speed) * dt);
+        if (want && before < 0.3f && m_FireLean > before && Time.time >= m_NextFireHiss)
+        {
+            m_NextFireHiss = Time.time + 7f;
+            SnakeRoomSound.Play(head.position, 0.7f);
+            Hiss(1.2f);
+        }
+        // excited: close to the flame it hisses again and again (every 4-6 s), as if it can not wait
+        if (want && ex > 0.3f && m_FireLean > 0.6f * Mathf.Max(0.5f, m_FireLeanLimit) && Time.time >= m_NextFireHiss2)
+        {
+            m_NextFireHiss2 = Time.time + Random.Range(4f, 6f);
+            SnakeRoomSound.Play(head.position, 0.45f);
+            Hiss(0.9f);
+        }
+        if ((m_FireLean < 0.001f && m_FireDance < 0.001f) || fireBowl == null || fireBowl.lookPoint == null)
+            return Vector3.zero;
+        Vector3 show = ShowPosition(m_Slot);
+        Vector3 to = fireBowl.lookPoint.position - show;
+        if (to.sqrMagnitude < 0.01f)
+            return Vector3.zero;
+        Vector3 dir = to.normalized;
+        float k = Mathf.Clamp01(m_FireLean / 1.5f);
+        Vector3 side = Vector3.Cross(Vector3.up, dir);
+        side = side.sqrMagnitude > 0.0001f ? side.normalized : Vector3.right;
+        float swayScale = m_FireSwayScale;                       // smaller when a pillar or wall is beside the way
+        Vector3 lean = dir * m_FireLean
+            + side * (Mathf.Sin(Time.time * (1.1f + 1.2f * ex)) * (0.18f + 0.22f * ex) * k * swayScale)
+            + Vector3.up * (Mathf.Sin(Time.time * (0.7f + 1.9f * ex) + 1f) * (0.10f + 0.12f * ex) * k * swayScale);
+        // the dance: clearly visible rhythmic moves, small enough (at most about 0.4 m) to stay inside the room's free space:
+        // quick head bobs up and down (like nodding), a side-to-side weave, and short eager forward flicks towards the flame
+        float t = Time.time;
+        float d = m_FireDance * ex * Mathf.Lerp(0.55f, 1f, swayScale);
+        Vector3 dance = Vector3.up * (Mathf.Sin(t * 5.2f) * 0.20f * d)
+            + side * (Mathf.Sin(t * 2.7f) * 0.32f * d)
+            + dir * (Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t * 3.4f)), 2f) * 0.38f * d);
+        return lean + dance;
+    }
+
+    // The farthest the head may stretch towards the flame (metres from its normal spot). 0 = it stays where it is.
+    float ComputeFireLeanLimit()
+    {
+        m_FireSwayScale = 0.6f;
+        if (fireBowl == null || fireBowl.lookPoint == null || head == null)
+            return 0f;
+        Vector3 show = ShowPosition(m_Slot);
+        Vector3 to = fireBowl.lookPoint.position - show;
+        float distance = to.magnitude;
+        float max = Mathf.Min(Mathf.Max(0f, fireApproachMax), distance - Mathf.Max(1.5f, fireStopDistance));
+        if (max <= 0.25f)
+            return 0f;
+        Vector3 dir = to / distance;
+        Vector3 player = SnakeRoomUtil.PlayerHead();
+        Transform rt = room != null ? room.transform : transform;
+        Vector3 half = room != null ? room.roomHalfSize : new Vector3(8.2f, 4f, 8.2f);
+        var tailPass = room != null ? room.tailPass : null;
+        for (float r = max; r > 0.25f; r -= 0.4f)
+        {
+            Vector3 p = show + dir * r;
+            if (p.y < 0.9f || !InsideWalls(rt, p, half - new Vector3(0.7f, 0f, 0.7f)))
+                continue;
+            if (PlayerDistance(p, player) < MinApproach())
+                continue;
+            if (PlayerDistanceToSegment(player, m_Mouth, p) < personalSpace + 0.2f)
+                continue;
+            if (tailPass != null && tailPass.PathNear(p, 2.4f))
+                continue;
+            if (SweepBlocked(show, dir, r, headRadius + 0.1f))
+                continue;
+            // stage 8b: the excited sway goes sideways and up/down; if something stands beside the end of the way, the sway is made small
+            Vector3 side = Vector3.Cross(Vector3.up, dir);
+            side = side.sqrMagnitude > 0.0001f ? side.normalized : Vector3.right;
+            bool clearSide = !SweepBlocked(p, side, 0.45f, headRadius) && !SweepBlocked(p, -side, 0.45f, headRadius);
+            m_FireSwayScale = clearSide ? 1f : 0.25f;
+            return r;
+        }
+        return 0f;
+    }
+
+    /// <summary>
+    /// Stage 8: the shield the player carries (Leviosa) is between the snake's eyes and the player's head or chest. Then the beams and the gaze do not petrify.
+    /// </summary>
+    bool ShieldCovers(Vector3 eye, Vector3 player)
+    {
+        if (!shieldProtects || shield == null || !shield.IsCarried)
+            return false;
+        Vector3 c = shield.transform.position;
+        return LineCoveredBy(eye, player, c) || LineCoveredBy(eye, player + Vector3.down * 0.45f, c);
+    }
+
+    bool LineCoveredBy(Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 ab = b - a;
+        float length2 = ab.sqrMagnitude;
+        if (length2 < 0.01f)
+            return false;
+        float t = Vector3.Dot(c - a, ab) / length2;
+        if (t < 0.1f || t > 0.97f)
+            return false;
+        return Vector3.Distance(c, a + ab * t) < Mathf.Max(0.3f, shieldCoverRadius);
+    }
+
+    /// <summary>
     /// Stage 7: while the shield is being aimed at the eyes, the head glides to new places around its final spot (sideways, up and down), so the player
     /// has to follow it with the wand. Never in the other phases; frozen once the petrification has started; small enough to stay inside the hole.
     /// </summary>
@@ -1938,6 +2182,7 @@ public class Basilisk : MonoBehaviour
         m_PhaseTimer += dt;
         Vector3 hide = HidePosition(m_Slot);
         Vector3 show = ShowPosition(m_Slot);
+        Vector3 fireLean = FireLeanOffset(dt);          // stage 8: the head and neck stretch towards the burning bowl
         switch (m_Phase)
         {
             case 0:
@@ -1956,7 +2201,7 @@ public class Basilisk : MonoBehaviour
                 break;
             }
             case 1:
-                MoveHead(LoomPosition(ReachPosition(m_Reach)) + FinaleSway(dt), dt);
+                MoveHead(LoomPosition(ReachPosition(m_Reach)) + FinaleSway(dt) + fireLean, dt);
                 if (shieldMode)
                 {
                     m_PhaseTimer = 0f;           // stays out for the ending
@@ -1974,7 +2219,7 @@ public class Basilisk : MonoBehaviour
             case 2:
             {
                 float t = Mathf.Clamp01(m_PhaseTimer / MoveDuration());
-                MoveHead(Vector3.Lerp(ReachPosition(m_Reach), hide, Mathf.SmoothStep(0f, 1f, t)), dt);
+                MoveHead(Vector3.Lerp(ReachPosition(m_Reach) + fireLean, hide, Mathf.SmoothStep(0f, 1f, t)), dt);
                 if (t >= 1f)
                 {
                     // stage 5b: the head is back, but the body may still be sliding in (a part of it can still be in the room, or its width
@@ -2023,6 +2268,8 @@ public class Basilisk : MonoBehaviour
                     m_PhaseTimer = 0f;
                     m_Arm = 0f;                  // the beams fade in again: a fair warning before they can petrify
                     SnakeRoomSound.Play(hide, 0.9f);
+                    if (armWarningSound && !FireBurns())
+                        SnakeRoomWarningClip.PlayAt(hide + (show - hide) * 0.5f, 0.8f);      // stage 8: a low swell just before the beams are armed
                 }
                 break;
             }

@@ -16,8 +16,10 @@ using UnityEngine;
 public class SnakeRoomMagicGuide : MonoBehaviour
 {
     public bool showGuide = true;
-    [Tooltip("The sparks appear this long (seconds) after the task started.")]
+    [Tooltip("Stage 8: the sparks are only a HINT. They appear this long (seconds) after the task started, i.e. after this much time without progress (the clock starts again with every new task). Stage 8 sets 30.")]
     public float delaySeconds = 2.5f;
+    [Tooltip("Stage 8: size of everything the guide draws (1 = the old size). Stage 8 sets 0.55: small, quiet sparks.")]
+    [Range(0.2f, 1.5f)] public float sizeScale = 1f;
     [Tooltip("Colour of the flowing sparks.")]
     public Color streamColour = new Color(0.55f, 0.85f, 1f, 1f);
     [Tooltip("Colour of the glow and the rising sparkles round the target.")]
@@ -65,6 +67,8 @@ public class SnakeRoomMagicGuide : MonoBehaviour
     void Start()
     {
         m_Room = GetComponent<SnakeRoomController>();
+        if (m_Room != null)
+            m_Room.RoomReset += OnRoomReset;            // stage 8: after a petrify the 30 s of the hint start again
         var shader = Shader.Find("SnakeRoom/Flame");
         bool flameShader = shader != null;
         if (shader == null) shader = Shader.Find("Sprites/Default");
@@ -114,8 +118,16 @@ public class SnakeRoomMagicGuide : MonoBehaviour
         m_Ok = true;
     }
 
+    void OnRoomReset(bool teleported)
+    {
+        m_StepSince = Time.time;
+        m_HasAim = false;
+    }
+
     void OnDestroy()
     {
+        if (m_Room != null)
+            m_Room.RoomReset -= OnRoomReset;
         if (m_Go != null) Destroy(m_Go);
         if (m_Mesh != null) Destroy(m_Mesh);
         if (m_Mat != null) Destroy(m_Mat);
@@ -199,6 +211,7 @@ public class SnakeRoomMagicGuide : MonoBehaviour
     {
         if (m_N >= MaxQuads || c.a < 0.004f)
             return;
+        size *= sizeScale;                          // stage 8
         int v = m_N * 4;
         Vector3 r = m_Right * size, u = m_Up * size;
         m_Verts[v] = p - r - u;
@@ -223,8 +236,8 @@ public class SnakeRoomMagicGuide : MonoBehaviour
             float phase = i / (float)N;
             float rise = Mathf.Repeat(t * 0.32f + phase * 1.7f, 1f);                  // 0..1, it rises and starts again
             float angle = (t * 0.9f + phase * 6.2832f * 3f);
-            float rad = radius * (0.55f + 0.45f * Mathf.Sin(rise * Mathf.PI)) + 0.05f * Mathf.Sin(t * 3f + i);
-            Vector3 p = centre + new Vector3(Mathf.Cos(angle) * rad, -0.25f + rise * (radius * 3.2f), Mathf.Sin(angle) * rad);
+            float rad = (radius * (0.55f + 0.45f * Mathf.Sin(rise * Mathf.PI)) + 0.05f * Mathf.Sin(t * 3f + i)) * sizeScale;
+            Vector3 p = centre + new Vector3(Mathf.Cos(angle) * rad, (-0.25f + rise * (radius * 3.2f)) * sizeScale, Mathf.Sin(angle) * rad);
             float a = Mathf.Sin(rise * Mathf.PI);
             a *= a;
             Quad(p, 0.035f + 0.03f * Mathf.Sin(t * 5f + i * 1.7f) * 0.5f + 0.02f, Tint(i % 3 == 0 ? Color.white : auraColour, 0.9f * a * level));

@@ -83,7 +83,10 @@ Shader "SnakeRoom/PuddleWater"
                 float edge = 1.0 - smoothstep(0.7, 1.0, input.uv.x);
                 float wetRim = smoothstep(0.55, 0.85, input.uv.x) * edge;    // a slightly lighter wet edge
                 colour += wetRim * 0.10;
-                float alpha = _Color.a * edge * (0.75 + 0.5 * fresnel) + glint * 0.25 * edge;
+                // stage 8: the glints fade out together with the water (before Lumos the water is almost invisible: _Color.a is then nearly 0)
+                float glintStrength = saturate(_Color.a * 4.0);
+                float alpha = _Color.a * edge * (0.75 + 0.5 * fresnel) + glint * 0.25 * edge * glintStrength;
+                colour *= lerp(0.15, 1.0, glintStrength);
                 return half4(colour, saturate(alpha));
             }
             ENDHLSL

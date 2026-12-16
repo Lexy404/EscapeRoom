@@ -34,7 +34,7 @@ public class SnakeRoomQuests : MonoBehaviour
     public FireBowl fireBowl;
 
     [Header("Story lines (Hebrew) - unchanged from 6d")]
-    public string msgEnter = "חשוך פה... מזל שלמדנו את לחש הלומוס!";
+    public string msgEnter = "חשוך פה... טוב שלמדנו לחש שיפתור את הבעיה!";
     public string msgSnake = "בסיליסק?! חייבים להסיח את דעתו! אולי נוכל להדליק את קערת האש...";
     public string msgFire = "זה עבד! כדאי למהר לפני שהאש תכבה.";
     public string msgGreen = "המגן מוקף בלהבות! מזל שלמדנו את לחש האגואמנטי.";
@@ -140,6 +140,13 @@ public class SnakeRoomQuests : MonoBehaviour
         }
     }
 
+    // Stage 10: the scene may still hold the old first line (a saved value wins over the default above), so it is replaced here.
+    void Awake()
+    {
+        if (!string.IsNullOrEmpty(msgEnter) && msgEnter.Contains("מזל שלמדנו את לחש הלומוס"))
+            msgEnter = "חשוך פה... טוב שלמדנו לחש שיפתור את הבעיה!";
+    }
+
     void OnEnable() { Hook(); }
 
     void OnDisable()
@@ -202,6 +209,9 @@ public class SnakeRoomQuests : MonoBehaviour
             m_Announced[0] = true;
         }
 
+        // stage 10: after a petrify the fire task and the shield task are shown big in the middle again, in order (fire first)
+        m_Announced[1] = false;
+        m_Announced[3] = false;
         m_AwakeSince = -1f;
         m_Pending.Clear();           // lines that were waiting belong to the attempt that ended
         m_SaidGreen = false;
@@ -284,8 +294,8 @@ public class SnakeRoomQuests : MonoBehaviour
             }
             if (flames != null && flames.Extinguished && awake && !ending)
             {
-                if (m_OutAt < 0f) m_OutAt = Time.time;
-                if (!m_SaidLevi && shield != null && !shield.IsPlaced && Time.time - m_OutAt >= leviHintDelay)
+                if (m_OutAt < 0f && m_BowlSeen) m_OutAt = Time.time;      // stage 10: only once the snake is distracted again in this attempt
+                if (!m_SaidLevi && m_BowlSeen && m_OutAt >= 0f && shield != null && !shield.IsPlaced && Time.time - m_OutAt >= leviHintDelay)
                 {
                     m_SaidLevi = true;
                     Say(msgLevi, () => flames != null && flames.Extinguished && shield != null && !shield.IsPlaced && basilisk.IsAwake && !basilisk.IsEnding && !room.IsDead);
@@ -327,7 +337,7 @@ public class SnakeRoomQuests : MonoBehaviour
                     break;
                 case 3:
                     done = placed && flamesOut;
-                    want = open && flamesOut && awake && !ending && !placed && m_SaidLevi;
+                    want = open && flamesOut && m_BowlSeen && awake && !ending && !placed && m_SaidLevi;
                     break;
                 case 4:
                     done = stone;

@@ -151,6 +151,10 @@ public static class SnakeRoomUtil
         if (room != null && room.basilisk != null)
             room.basilisk.RevealPlayer();
 
+        // stage 8: the room's own spells only reach so far (the shared spell system is not touched): the player has to come close to the things
+        if (RangeLimitOn && !RangeOk(aimOrigin, aimDirection, spellId))
+            return;
+
         Debug.Log("[SnakeRoom] cast " + spellId);
         // stage 7: a Leviosa while the shield hangs on the wand is always meant for it (it lets it go)
         if (spellId == "leviosa")
@@ -165,6 +169,56 @@ public static class SnakeRoomUtil
         var target = FindTarget(aimOrigin, aimDirection, spellId);
         if (target != null)
             target.OnSpell(spellId);
+    }
+
+    // ---------------------------------------------------------------- stage 8: spell range
+
+    /// <summary>Stage 8: the room's spells (Incendio, Aguamenti, Leviosa on the shield) only work within these distances (metres, from the wand tip). Set by SnakeRoomStage8.</summary>
+    public static bool RangeLimitOn;
+    public static float RangeFire = 6f, RangeFlames = 5f, RangeShield = 5.5f;
+    public static string TooFarMessage = "אתם רחוקים מדי. התקרבו אל המטרה והטילו שוב";
+    static float s_NextTooFarMessage;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetRange() { RangeLimitOn = false; s_NextTooFarMessage = 0f; }
+
+    // The spell would hit "target": is it close enough? (A shield that stands on the pedestal and a Leviosa that lets a carried shield go are not limited.)
+    static bool RangeOk(Vector3 origin, Vector3 direction, string spellId)
+    {
+        var target = FindTarget(origin, direction, spellId);
+        if (target == null)
+            return true;                                    // it hits nothing: the old behaviour (a spark and nothing else)
+        float limit;
+        Vector3 point;
+        if (target is FireBowl bowl)
+        {
+            if (spellId != "incendio") return true;
+            limit = RangeFire;
+            point = bowl.AimPoint;
+        }
+        else if (target is GreenFlames)
+        {
+            if (spellId != "aguamenti") return true;
+            limit = RangeFlames;
+            point = target.AimCenter;
+        }
+        else if (target is ShieldTarget shield)
+        {
+            if (spellId != "leviosa" || shield.IsPlaced || shield.IsCarried) return true;
+            limit = RangeShield;
+            point = target.AimCenter;
+        }
+        else
+            return true;
+        if (Vector3.Distance(origin, point) <= limit)
+            return true;
+        Denied();                                           // the soft knock and a tiny buzz: it did not reach
+        if (Time.time >= s_NextTooFarMessage && !string.IsNullOrEmpty(TooFarMessage) && GameHUD.Instance != null && !GameHUD.Instance.IsShowingMessage)
+        {
+            s_NextTooFarMessage = Time.time + 8f;
+            Say(TooFarMessage, 2.5f);
+        }
+        return false;
     }
 
     const float MaxSpellDistance = 30f;

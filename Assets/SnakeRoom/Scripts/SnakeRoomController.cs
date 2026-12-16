@@ -49,6 +49,10 @@ public class SnakeRoomController : MonoBehaviour
     [Tooltip("How long the hint stays on screen (seconds).")]
     public float reflectionHintSeconds = 5f;
 
+    [Header("Stage 8 - one snake")]
+    [Tooltip("On = the tail passes soon after the head has gone back into its hole and leaves the room through the hole the head went into (the body follows the head), and never starts while the head is out. Off = the old, independent timing.")]
+    public bool tailFollowsHead = true;
+
     [Header("Stage 6c - cinematic emergence")]
     [Tooltip("When the snake wakes up, the tail waits at least this many seconds before it may pass for the first time, so it never hides the head while the head slides out of the statue's mouth. After that the normal tail timing applies.")]
     public float tailDelayAfterWake = 10f;
@@ -147,6 +151,7 @@ public class SnakeRoomController : MonoBehaviour
     public bool PuzzleOpen => basilisk != null && basilisk.IsAwake && !IsDead && !m_Won && PlayerInside;
 
     float m_LumosTimer, m_TailTimer, m_NextTail = 2.5f, m_Alpha;
+    bool m_WasHeadOut;
     bool m_Won, m_WasAwake, m_HeadSeenThisWake;
     Vector3 m_GateClosed;
     Transform m_Overlay;
@@ -260,6 +265,13 @@ public class SnakeRoomController : MonoBehaviour
         }
         if (holdTail)
             m_TailTimer = 0f;
+        // Stage 8: the tail and the head belong to one body. When the head has just gone back into its hole, the tail comes soon after (the body is
+        // drawn after the head); while the head is out, no new tail pass starts.
+        bool headOutNow = basilisk.IsAwake && basilisk.HeadOut;
+        bool coupled = tailFollowsHead && basilisk.IsAwake;
+        if (coupled && m_WasHeadOut && !headOutNow && m_TailTimer >= m_NextTail * 0.4f)
+            m_NextTail = m_TailTimer + Random.Range(0.8f, 1.6f);
+        m_WasHeadOut = headOutNow;
         // Stage 6f: the tail must not cross between the player and the pedestal while the shield is being aimed.
         bool shieldStands = shield != null && shield.IsPlaced;
         if (shieldStands && !tailWhileShieldStands && tailPass != null && tailPass.IsPlaying)
@@ -267,13 +279,14 @@ public class SnakeRoomController : MonoBehaviour
         if (!holdTail && !basilisk.IsEnding && (!shieldStands || tailWhileShieldStands))
         {
             m_TailTimer += Time.deltaTime;
-            if (m_TailTimer >= m_NextTail)
+            if (m_TailTimer >= m_NextTail && !(coupled && headOutNow))
             {
                 m_TailTimer = 0f;
                 float next = basilisk.IsAwake
                     ? Random.Range(Mathf.Min(tailAwakeRange.x, tailAwakeRange.y), Mathf.Max(tailAwakeRange.x, tailAwakeRange.y))
                     : tailEverySeconds;
-                m_NextTail = tailPass.Play() ? next : 3f;
+                bool started = coupled ? tailPass.PlayTowards(basilisk.CurrentHolePoint, true) : tailPass.Play();
+                m_NextTail = started ? next : 3f;
             }
         }
 
@@ -472,6 +485,7 @@ public class SnakeRoomController : MonoBehaviour
         m_LumosTimer = 0f;
         m_TailTimer = 0f;
         m_NextTail = 2.5f;
+        m_WasHeadOut = false;
         gate.position = m_GateClosed;
         book.gameObject.SetActive(false);
         tailPass.Stop();
