@@ -152,20 +152,21 @@ public static class SnakeRoomUtil
             room.basilisk.RevealPlayer();
 
         Debug.Log("[SnakeRoom] cast " + spellId);
-        var target = FindTarget(aimOrigin, aimDirection);
+        var target = FindTarget(aimOrigin, aimDirection, spellId);
         if (target != null)
             target.OnSpell(spellId);
     }
 
     const float MaxSpellDistance = 30f;
     const float AimForgivenessDegrees = 15f;
+    const float ShieldAimForgivenessDegrees = 38f;   // stage 6f: the shield that already stands on the pedestal (second Leviosa): a much wider cone, so the player need not look right at it
     const float FireBowlForgivenessDegrees = 18f;   // the fire bowl: aim at the flame, up to this far off is still a hit   // a spell may be cast this far off the target and still hit it (not the shield aiming)
 
     /// <summary>
     /// What the spell hits: first an exact ray; if that misses every target, the target closest to the aim line
     /// (within AimForgivenessDegrees) that can be seen from the wand (not behind a wall or pillar).
     /// </summary>
-    static SpellTarget FindTarget(Vector3 origin, Vector3 direction)
+    static SpellTarget FindTarget(Vector3 origin, Vector3 direction, string spellId = null)
     {
         if (FirstHit(origin, direction, MaxSpellDistance, out var hit))
         {
@@ -186,6 +187,10 @@ public static class SnakeRoomUtil
             {
                 center = bowl.AimPoint;
                 limit = FireBowlForgivenessDegrees;
+            }
+            else if (spellId == "leviosa" && candidate is ShieldTarget standing && standing.IsPlaced)
+            {
+                limit = ShieldAimForgivenessDegrees;
             }
             Vector3 toTarget = center - origin;
             float distance = toTarget.magnitude;

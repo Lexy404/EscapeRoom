@@ -232,6 +232,9 @@ public class Basilisk : MonoBehaviour
     public float maxHeadTurnDegrees = 80f;
     [Tooltip("Ceiling and floor holes: the head never turns more than this many degrees away from the direction of the hole (straight down / straight up).")]
     public float maxHeadTurnVerticalDegrees = 110f;
+    [Header("Stage 6b")]
+    [Tooltip("While the fire burns the head turns less far from its hole's direction (sideways), so the neck does not fold over the face and eyes. A hole that would need a bigger turn counts as 'cannot see the fire' and another hole is used.")]
+    public float fireHeadTurnDegrees = 58f;
 
     [Header("Stage 4e - variation")]
     [Tooltip("Random: the whole path of a wall appearance is moved up or down by up to this many metres (the hole is 2.2 m high).")]
@@ -750,7 +753,10 @@ public class Basilisk : MonoBehaviour
 
         // 3. Is the player in the beam, and can the snake see them? (not in the first moments after the head appears)
         UpdateViewStates(eye, dt);              // stage 4e: how the player looks (straight at the snake, at the puddle, elsewhere)
-        bool inBeam = headOut && armed >= 1f && !shieldMode && !room.IsDead && PlayerVisible && PlayerInBeam(eye, dir, length, player);
+        // stage 6b: while the fire burns and the snake is drawn to it, the beams are only for show: the player can walk through them safely.
+        // (Before, only the gaze was switched off here, so a beam that was still turning towards the fire, or a player standing between the
+        // snake and the bowl, could still fill the petrify meter.)
+        bool inBeam = headOut && armed >= 1f && !shieldMode && !distracted && !room.IsDead && PlayerVisible && PlayerInBeam(eye, dir, length, player);
         UpdateBeamThreat(headOut && armed >= 1f && !shieldMode && !distracted && !room.IsDead && PlayerVisible && !InSpawnGrace(player),
                          inBeam, eye, dir, length, player, dt);
         if (inBeam)
@@ -770,7 +776,7 @@ public class Basilisk : MonoBehaviour
         }
         else
         {
-            m_Exposure = Mathf.Max(0f, m_Exposure - dt * Mathf.Max(0.05f, exposureRecoveryPerSecond));
+            m_Exposure = Mathf.Max(0f, m_Exposure - dt * Mathf.Max(0.05f, exposureRecoveryPerSecond) * (distracted ? 4f : 1f));   // stage 6b: the warning clears fast once the fire has the snake's attention
             if (m_Exposure <= 0f)
                 m_BeamSeconds = 0f;
             if (m_Staring)
@@ -1080,7 +1086,7 @@ public class Basilisk : MonoBehaviour
         if (axis.sqrMagnitude < 0.0001f || to.sqrMagnitude < 0.0001f)
             return false;
         HatchKind kind = KindOf(slot);
-        return LookTwist(axis, kind, to) > (kind == HatchKind.Wall ? maxHeadTurnDegrees : maxHeadTurnVerticalDegrees);
+        return LookTwist(axis, kind, to) > (kind == HatchKind.Wall ? Mathf.Min(maxHeadTurnDegrees, fireHeadTurnDegrees) : Mathf.Min(maxHeadTurnVerticalDegrees, fireHeadTurnDegrees + 25f));
     }
 
     /// <summary>How far (degrees) a look direction is turned away from the hole's direction. Wall holes: sideways turn only (looking down / up is free). Ceiling / floor: the full angle.</summary>
@@ -1100,7 +1106,7 @@ public class Basilisk : MonoBehaviour
         if (m_Axis.sqrMagnitude < 0.0001f)
             return dir;
         if (m_Kind != HatchKind.Wall)
-            return Vector3.RotateTowards(m_Axis, dir, maxHeadTurnVerticalDegrees * Mathf.Deg2Rad, 0f).normalized;
+            return Vector3.RotateTowards(m_Axis, dir, (FireBurns() ? Mathf.Min(maxHeadTurnVerticalDegrees, fireHeadTurnDegrees + 25f) : maxHeadTurnVerticalDegrees) * Mathf.Deg2Rad, 0f).normalized;
         Vector3 axisFlat = new Vector3(m_Axis.x, 0f, m_Axis.z);
         if (axisFlat.sqrMagnitude < 0.0001f)
             return dir;
@@ -1111,7 +1117,8 @@ public class Basilisk : MonoBehaviour
         Vector3 flatDir = axisFlat;
         if (flat.sqrMagnitude > 0.0025f)
         {
-            float yaw = Mathf.Clamp(Vector3.SignedAngle(axisFlat, flat, Vector3.up), -maxHeadTurnDegrees, maxHeadTurnDegrees);
+            float turnLimit = FireBurns() ? Mathf.Min(maxHeadTurnDegrees, fireHeadTurnDegrees) : maxHeadTurnDegrees;
+            float yaw = Mathf.Clamp(Vector3.SignedAngle(axisFlat, flat, Vector3.up), -turnLimit, turnLimit);
             flatDir = Quaternion.AngleAxis(yaw, Vector3.up) * axisFlat;
         }
         return (flatDir * Mathf.Cos(pitch) + Vector3.up * Mathf.Sin(pitch)).normalized;

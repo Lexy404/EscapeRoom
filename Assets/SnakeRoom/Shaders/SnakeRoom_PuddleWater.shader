@@ -72,18 +72,18 @@ Shader "SnakeRoom/PuddleWater"
                 float fresnel = pow(1.0 - saturate(dot(n, v)), 3.0);
 
                 float3 deep = float3(0.02, 0.08, 0.12);
-                float3 sheen = float3(0.30, 0.55, 0.62);
-                float3 colour = lerp(deep, sheen, 0.12 + 0.7 * fresnel);
+                float3 sheen = float3(0.18, 0.32, 0.38); // 6c: calmer, less self-glow
+                float3 colour = lerp(deep, sheen, 0.10 + 0.55 * fresnel);
 
                 // a few glints (a fixed pale light above the room)
                 float3 l = normalize(float3(-0.3, 1.0, 0.4));
                 float glint = pow(saturate(dot(reflect(-l, n), v)), 80.0);
-                colour += glint * float3(0.7, 0.85, 0.9);
+                colour += glint * float3(0.35, 0.43, 0.45);
 
                 float edge = 1.0 - smoothstep(0.7, 1.0, input.uv.x);
                 float wetRim = smoothstep(0.55, 0.85, input.uv.x) * edge;    // a slightly lighter wet edge
                 colour += wetRim * 0.10;
-                float alpha = _Color.a * edge * (0.75 + 0.5 * fresnel) + glint * 0.5 * edge;
+                float alpha = _Color.a * edge * (0.75 + 0.5 * fresnel) + glint * 0.25 * edge;
                 return half4(colour, saturate(alpha));
             }
             ENDHLSL

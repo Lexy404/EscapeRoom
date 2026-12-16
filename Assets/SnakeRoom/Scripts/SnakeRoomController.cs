@@ -23,6 +23,10 @@ public class SnakeRoomController : MonoBehaviour
     public Transform startPoint;
     public Transform gate;
     public Transform book;
+    [Tooltip("Stage 6b: the partner's SpellBook (the Glacius book on its lectern). When set, the book teaches the spell by itself (touch / point / walk up close); the old 'walk close = collected' is not used.")]
+    public SpellBook spellBook;
+    [Tooltip("Stage 6b: walking this close (metres) to the appearing book opens it, as the old book was collected by walking up to it.")]
+    public float bookOpenDistance = 1.3f;
     [Tooltip("Material of the grey screen that covers the view when the player turns to stone.")]
     public Material overlayMaterial;
 
@@ -41,13 +45,19 @@ public class SnakeRoomController : MonoBehaviour
     [Tooltip("The room only reacts while the player is inside it, plus this margin (metres) around the walls.")]
     public float insideMargin = 0.6f;
     [Tooltip("Hebrew hint (once) that the puddle shows the snake safely. Empty = no hint.")]
-    public string reflectionHint = "כדאי להביט במים שעל הרצפה, לא בנחש עצמו";
+    public string reflectionHint = "";            // stage 6b: no spoken hint about the puddle any more (empty = none)
     [Tooltip("How long the hint stays on screen (seconds).")]
     public float reflectionHintSeconds = 5f;
 
+    [Header("Stage 6c - cinematic emergence")]
+    [Tooltip("When the snake wakes up, the tail waits at least this many seconds before it may pass for the first time, so it never hides the head while the head slides out of the statue's mouth. After that the normal tail timing applies.")]
+    public float tailDelayAfterWake = 10f;
+
     [Header("Stage 4d")]
-    [Tooltip("Off = no new tail passes once the shield stands (a tail that is already passing stays dangerous). On = the tail keeps coming until the snake starts to turn to stone.")]
+    [Tooltip("Not used since 6f (see 'Tail While Shield Stands').")]
     public bool tailInEnding = true;
+    [Tooltip("Stage 6f. Off (default) = once the shield stands on the pedestal, the tail does not pass any more (a tail that is passing at that moment is taken away), so it never blocks the way between the player and the pedestal while aiming. On = the old behaviour.")]
+    public bool tailWhileShieldStands = false;
 
     [Header("Room air (only while the player is inside this room; the forest's settings come back on leaving)")]
     public bool darkAir = true;
@@ -59,6 +69,17 @@ public class SnakeRoomController : MonoBehaviour
     public float roomCenterHeight = 3.5f;
 
     public bool IsDead { get; private set; }
+
+    /// <summary>Stage 6b: the book was read (the spell is learned) - the room is solved.</summary>
+    public bool BookLearned => m_Won;
+    /// <summary>Stage 6b: raised when the player has learned Glacius from the book.</summary>
+    public event System.Action SpellLearned;
+    /// <summary>Stage 6b: raised at the end of every reset (the argument: the player was teleported back to the start). Used by the tasks / messages.</summary>
+    public event System.Action<bool> RoomReset;
+    /// <summary>Stage 6c: raised when the snake wakes up (the head starts to come out of the statue).</summary>
+    public event System.Action BasiliskWoke;
+    /// <summary>Stage 6c: raised when the basilisk has turned to stone and the gate starts to rise.</summary>
+    public event System.Action BasiliskStoned;
 
     /// <summary>Set by the snake every frame: how close the beams / the gaze are to petrifying the player (0..1). Used for the view darkening.</summary>
     public float BeamDanger { get; set; }
@@ -126,7 +147,7 @@ public class SnakeRoomController : MonoBehaviour
     public bool PuzzleOpen => basilisk != null && basilisk.IsAwake && !IsDead && !m_Won && PlayerInside;
 
     float m_LumosTimer, m_TailTimer, m_NextTail = 2.5f, m_Alpha;
-    bool m_Won;
+    bool m_Won, m_WasAwake, m_HeadSeenThisWake;
     Vector3 m_GateClosed;
     Transform m_Overlay;
     Material m_OverlayMaterial;
@@ -142,6 +163,8 @@ public class SnakeRoomController : MonoBehaviour
     void OnEnable()
     {
         Current = this;
+        if (spellBook != null)
+            spellBook.Learned += OnBookLearned;
         // If the room was switched off in the middle of a petrify or while the gate was opening (e.g. by the main scene),
         // the coroutine stopped with it: put the room back in order instead of staying stuck.
         if (IsDead)
@@ -162,6 +185,8 @@ public class SnakeRoomController : MonoBehaviour
 
     void OnDisable()
     {
+        if (spellBook != null)
+            spellBook.Learned -= OnBookLearned;
         if (Current == this)
             Current = null;
         RestoreAir();
@@ -206,9 +231,40 @@ public class SnakeRoomController : MonoBehaviour
                 basilisk.Wake();
         }
 
+        // Stage 6c: the first tail pass after the snake wakes up is delayed, so the player sees the head come out of the statue clearly.
+        bool awakeNow = basilisk.IsAwake;
+        if (awakeNow && !m_WasAwake)
+        {
+            m_TailTimer = 0f;
+            m_NextTail = Mathf.Max(0f, tailDelayAfterWake);
+            m_HeadSeenThisWake = false;
+            // Stage 6d: a tail pass that started BEFORE the wake-up (the player was slow with Lumos) must not cross the statue while the head comes out
+            if (tailPass != null && tailPass.IsPlaying)
+                tailPass.Stop();
+            BasiliskWoke?.Invoke();
+        }
+        m_WasAwake = awakeNow;
+
         // The tail slides through the room now and then, also while the snake is awake (it is an obstacle, stage 4b).
         // Not in the ending (the shield stands) and never through the player: it stops by itself if someone is in the way.
-        if (!basilisk.IsEnding && (tailInEnding || !shield.IsPlaced))
+        // Stage 6d: the delay is measured from the WAKE-UP (and from the head being out), not from entering the room:
+        //  - while Lumos is on and the snake is about to wake, no new tail pass starts (it would be passing exactly when the head appears);
+        //  - after the wake-up the clock only starts once the head is out of the statue, then tailDelayAfterWake seconds must pass.
+        bool holdTail = false;
+        if (!basilisk.IsAwake && m_LumosTimer > 0.01f)
+            holdTail = true;
+        if (basilisk.IsAwake && !m_HeadSeenThisWake)
+        {
+            if (basilisk.HeadOut) { m_HeadSeenThisWake = true; m_TailTimer = 0f; }
+            else holdTail = true;
+        }
+        if (holdTail)
+            m_TailTimer = 0f;
+        // Stage 6f: the tail must not cross between the player and the pedestal while the shield is being aimed.
+        bool shieldStands = shield != null && shield.IsPlaced;
+        if (shieldStands && !tailWhileShieldStands && tailPass != null && tailPass.IsPlaying)
+            tailPass.Stop();
+        if (!holdTail && !basilisk.IsEnding && (!shieldStands || tailWhileShieldStands))
         {
             m_TailTimer += Time.deltaTime;
             if (m_TailTimer >= m_NextTail)
@@ -221,10 +277,17 @@ public class SnakeRoomController : MonoBehaviour
             }
         }
 
-        // Picking up the book: just walk close to it.
-        if (book.gameObject.activeSelf && Camera.main != null
-            && Vector3.Distance(Camera.main.transform.position, book.position) < 1.6f)
-            CollectBook();
+        // The book: walking up close opens it (stage 6b: the partner's SpellBook then plays its opening and teaches the spell).
+        if (book.gameObject.activeSelf && Camera.main != null)
+        {
+            if (spellBook != null)
+            {
+                if (!spellBook.IsOpen && Vector3.Distance(Camera.main.transform.position, book.position) < bookOpenDistance)
+                    spellBook.Open();
+            }
+            else if (Vector3.Distance(Camera.main.transform.position, book.position) < 1.6f)
+                CollectBook();
+        }
     }
 
     // ---------------------------------------------------------------- room air (fog + ambient), local to this room
@@ -326,6 +389,7 @@ public class SnakeRoomController : MonoBehaviour
     public void OnBasiliskStone()
     {
         m_GateRoutine = StartCoroutine(OpenGate());
+        BasiliskStoned?.Invoke();
         book.gameObject.SetActive(true);
         shield.HideMessage();             // the aiming instruction goes away now that the snake is stone
     }
@@ -367,15 +431,24 @@ public class SnakeRoomController : MonoBehaviour
         gate.position = to;
     }
 
+    /// <summary>Stage 6b: the SpellBook finished its opening and called Wand.UnlockSpell("glacius") itself.</summary>
+    void OnBookLearned()
+    {
+        if (m_Won)
+            return;
+        m_Won = true;
+        Debug.Log("[SnakeRoom] Glacius book read - room solved.");
+        SpellLearned?.Invoke();
+    }
+
     void CollectBook()
     {
         m_Won = true;
         book.gameObject.SetActive(false);
         if (Wand.Instance != null)
             Wand.Instance.UnlockSpell("glacius");     // does nothing until the team adds a spell with this id
-        if (GameHUD.Instance != null)
-            GameHUD.Instance.ShowMessage("קיבלתם את ספר הלחש גלאסיוס!");
         Debug.Log("[SnakeRoom] Book collected - room solved.");
+        SpellLearned?.Invoke();
     }
 
     // ---------------------------------------------------------------- reset
@@ -392,6 +465,7 @@ public class SnakeRoomController : MonoBehaviour
         if (m_GateRoutine != null)
             StopCoroutine(m_GateRoutine);
         m_Won = false;
+        m_WasAwake = false;
         BeamDanger = 0f;
         m_LastOverlay = -1f;
         m_NoKillUntil = keepProgress ? Time.time + Mathf.Max(0f, respawnGraceSeconds) : 0f;
@@ -414,6 +488,7 @@ public class SnakeRoomController : MonoBehaviour
             lumos.SetLit(false, false);
         if (teleport)
             TeleportToStart();
+        RoomReset?.Invoke(teleport);
     }
 
     void TeleportToStart()

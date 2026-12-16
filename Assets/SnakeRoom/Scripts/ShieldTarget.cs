@@ -17,6 +17,10 @@ public class ShieldTarget : SpellTarget
     public float hintEverySeconds = 12f;
     [Tooltip("How long a reminder / instruction stays on screen (seconds). They go away by themselves.")]
     public float messageSeconds = 6f;
+    [Tooltip("Stage 6f: the first instruction (at the bottom of the view) right after the shield lands stays this long (seconds). Only after it has gone does the big task appear in the middle of the view.")]
+    public float landingMessageSeconds = 2.7f;
+    [Tooltip("Stage 6f: the first reminder comes this long after the shield landed.")]
+    public float firstReminderAfterSeconds = 25f;
     [Tooltip("The shield lands turned this many degrees away from the right direction, so the player has to aim it.")]
     public float startYawOffset = 40f;
     [Tooltip("No longer used (the glow is now a thin ring on the shield's rim, not a ball).")]
@@ -35,8 +39,17 @@ public class ShieldTarget : SpellTarget
     float m_NextHint, m_MessageShownAt = -100f;
     string m_LastText;
     bool m_Interrupted;
+    float m_LastSeconds = 6f;
+    bool m_LandingPending;
+    float m_LandingEndAt, m_PlacedAt = -100f;
 
     public bool IsPlaced { get; private set; }
+
+    /// <summary>Stage 6f: the first instruction after landing was shown and has gone away (the task in the middle of the view waits for this, so the two never appear together).</summary>
+    public bool LandingHintDone
+    {
+        get { return IsPlaced && ((!m_LandingPending && Time.time >= m_LandingEndAt) || Time.time - m_PlacedAt > 15f); }
+    }
 
     /// <summary>The shield stands on the pedestal and a second Leviosa switched on aiming (the player is safe meanwhile).</summary>
     public bool IsAiming { get; private set; }
@@ -130,7 +143,7 @@ public class ShieldTarget : SpellTarget
             m_NextHint = Time.time + hintEverySeconds;
             // Only when nothing else is on screen, so reminders never pile up.
             if (GameHUD.Instance == null || !GameHUD.Instance.IsShowingMessage)
-                Say("המגן במקום! הטילו שוב Leviosa על המגן ואז כוונו את המבט אל עיני הנחש");
+                Say("המגן במקום! הטילו שוב Leviosa על המגן ואז כוונו את המבט אל עיני הנחש", messageSeconds);
         }
     }
 
@@ -144,9 +157,12 @@ public class ShieldTarget : SpellTarget
         }
     }
 
-    void Say(string text)
+    void Say(string text, float seconds = -1f)
     {
+        if (seconds <= 0f)
+            seconds = messageSeconds;
         m_LastText = text;
+        m_LastSeconds = seconds;
         if (TailWarningActive)
         {
             m_Interrupted = true;                      // shown when the player is free of the tail
@@ -154,7 +170,12 @@ public class ShieldTarget : SpellTarget
         }
         m_Interrupted = false;
         m_MessageShownAt = Time.time;
-        SnakeRoomUtil.Say(text, messageSeconds);       // a timed message: it disappears by itself
+        if (m_LandingPending)
+        {
+            m_LandingPending = false;
+            m_LandingEndAt = Time.time + seconds + 0.15f;
+        }
+        SnakeRoomUtil.Say(text, seconds);              // a timed message: it disappears by itself
     }
 
     /// <summary>Closes our own message if it is still on screen (not someone else's). Also forgets an instruction that was waiting.</summary>
@@ -187,7 +208,7 @@ public class ShieldTarget : SpellTarget
             return;
         if (GameHUD.Instance != null && GameHUD.Instance.IsShowingMessage)
             return;                                    // something else is on screen: the regular reminder will come later
-        Say(m_LastText);
+        Say(m_LastText, m_LastSeconds);
     }
 
     public override void OnSpell(string spellId)
@@ -200,7 +221,7 @@ public class ShieldTarget : SpellTarget
             {
                 IsAiming = true;
                 HideMessage();                  // the reminder goes away; no more reminders after this
-                Say("הזיזו את המבט וכוונו אל עיני הנחש. הקרן תיצבע בזהב כשתפגעו, והחזיקו. אתם מוגנים בזמן הכיוון.");
+                Say("הזיזו את המבט וכוונו אל עיני הנחש. הקרן תיצבע בזהב כשתפגעו, והחזיקו. אתם מוגנים בזמן הכיוון.", messageSeconds);
             }
             return;
         }
@@ -232,7 +253,11 @@ public class ShieldTarget : SpellTarget
         IsPlaced = true;
         if (glow != null)
             glow.SetActive(true);          // (a replaced model may have no glow object)
-        m_NextHint = Time.time + 3f;        // first reminder soon after landing
+        m_PlacedAt = Time.time;
+        m_NextHint = Time.time + Mathf.Max(8f, firstReminderAfterSeconds);   // stage 6f: reminders come much later (the first instruction is shown at once below)
+        m_LandingPending = true;
+        m_LandingEndAt = 0f;
+        Say("המגן במקום! הטילו שוב Leviosa על המגן ואז כוונו את המבט אל עיני הנחש", landingMessageSeconds);   // stage 6f: short, at the bottom, BEFORE the big task
     }
 
     /// <summary>Called by the snake while aiming: tilts the shield so it seems to bounce the light towards where the player aims,
@@ -261,5 +286,8 @@ public class ShieldTarget : SpellTarget
             glow.SetActive(false);
         m_MessageShownAt = -100f;
         m_Interrupted = false;
+        m_LandingPending = false;
+        m_LandingEndAt = 0f;
+        m_PlacedAt = -100f;
     }
 }

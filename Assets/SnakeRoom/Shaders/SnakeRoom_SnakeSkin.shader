@@ -69,6 +69,8 @@ Shader "SnakeRoom/SnakeSkin"
 
         // The wand's light and the room's candles (a shared file of the team; it only declares globals, it changes nothing).
         #include "Assets/Shaders/WandLight.hlsl"
+        // stage 6c: the room's own fire light (bowl, torches, green flames), see SnakeRoomFire.hlsl
+        #include "Assets/SnakeRoom/Shaders/SnakeRoomFire.hlsl"
         ENDHLSL
 
         Pass
@@ -209,7 +211,8 @@ Shader "SnakeRoom/SnakeSkin"
 
                 half falloff, beam;
                 half3 wand = WandLight(input.positionWS, normalWS, falloff, beam);
-                half3 color = albedo * (input.lighting + wand + _SelfLight.rgb * (1.0 - stone));
+                half3 fire = SRFireLight(input.positionWS, normalWS);
+                half3 color = albedo * (input.lighting + wand + fire + _SelfLight.rgb * (1.0 - stone));
 
                 if (_Gloss > 0.001)
                 {

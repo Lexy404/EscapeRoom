@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Snake
-  m_Shader: {fileID: 4800000, guid: d323c343860d145b986aa0af0070a7c1, type: 3}
+  m_Shader: {fileID: 4800000, guid: 03eb379cf6f88fe4494c683d2db02fe7, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
