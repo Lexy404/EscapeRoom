@@ -305,6 +305,7 @@ MonoBehaviour:
   messageFontSize: 0.6
   hintFontSize: 0.34
   minSecondsBeforeDismiss: 0.7
+  maxSecondsOnScreen: 8
   tasksAngles: {x: 18, y: 18}
   tasksWidth: 0.6
   taskFontSize: 0.32
@@ -797,9 +798,9 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 317533771}
+  - {fileID: 1925221288}
   - {fileID: 1966405979}
   - {fileID: 616371420}
-  - {fileID: 1925221288}
   m_Father: {fileID: 1454890281}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &740835610
@@ -850,6 +851,7 @@ MonoBehaviour:
   leftHandModel: {fileID: 919132149155446097, guid: 8f4c82d87909e4291b419bcc72032e47, type: 3}
   handLength: 0.18
   skinMaterial: {fileID: 2100000, guid: f2962047d5d5e4b3b901539322ea7d39, type: 2}
+  nailMaterial: {fileID: 2100000, guid: fd8cffb49529444a09b21c30f3ed6c6c, type: 2}
   robeMaterial: {fileID: 2100000, guid: f20d2874866724f0b981930bd6c963bf, type: 2}
   robeLiningMaterial: {fileID: 2100000, guid: 9da7128c301b8435ba443a28607d2a25, type: 2}
   wandMaterial: {fileID: 2100000, guid: 9470e05f6759f42949ac9f37aa5a6ee5, type: 2}
@@ -862,12 +864,16 @@ MonoBehaviour:
   wandYaw: 8
   thumbTipBack: 0.02
   thumbTipAngle: 30
+  wandShift: {x: -0.00225, y: 0.003, z: 0}
+  wandTilt: {x: -2, y: 0, z: 0}
   leftHandPosition: {x: -0.001, y: -0.016, z: -0.049}
   leftHandEuler: {x: -17, y: -1.7, z: 83.8}
   leftFingerBend: {x: 12, y: 25, z: 15}
   leftFingerSpread: 0.35
-  leftThumbAim: {x: 0, y: 0.17, z: 1}
-  leftThumbLength: {x: 0.5, y: 1}
+  leftThumbAim: {x: 0.16, y: 0.17, z: 1}
+  leftThumbSwing: 27
+  leftThumbLength: {x: 1, y: 1}
+  leftThumbBaseSlim: 0.0055
   shoulderDrop: 0.22
   shoulderWidth: 0.17
   shoulderBack: 0.06
@@ -1064,6 +1070,11 @@ MonoBehaviour:
   chuteExitHeight: 5.6
   showAfterLanding: []
   startInDungeon: 0
+  rumbleThought: "\u05DE\u05D4 \u05D6\u05D4 \u05D4\u05E8\u05E2\u05E9 \u05D4\u05D6\u05D4?"
+  fallScream: "\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0!!!"
+  screamDelay: 0.4
+  screamSeconds: 4
+  lightOutBeforeImpact: 1
   rumbleVolume: 1
   slideVolume: 0.85
   grabVolume: 1
