@@ -14,7 +14,7 @@ public abstract class SnakeRoomPuzzleSpell : Spell
             return;
         Wand.Sparkle(Color, 24);
         Wand.Haptic(0.35f, 0.08f);
-        Wand.PlaySound(SpellSounds.Select(), 0.7f);
+        Wand.PlaySound(SnakeRoomUtil.SelectClip(), 0.7f);
     }
 }
 

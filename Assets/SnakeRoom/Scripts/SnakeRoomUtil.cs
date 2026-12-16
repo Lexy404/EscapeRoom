@@ -51,19 +51,28 @@ public static class SnakeRoomUtil
         return lumos != null && lumos.IsLit;
     }
 
-    /// <summary>The first thing a ray hits, ignoring the player's own colliders.</summary>
-    public static bool FirstHit(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit best)
+    // One shared list of hits for all the room's rays (no new array every frame; 64 is more than a ray can meet in this room).
+    static readonly RaycastHit[] s_RayHits = new RaycastHit[64];
+
+    /// <summary>
+    /// The first thing a ray hits, ignoring the player's own colliders and the tail (beams and spells go through the tail).
+    /// Stage 4c: no memory is allocated, and everything under "ignoreUnder" (e.g. the shield) can be skipped too.
+    /// </summary>
+    public static bool FirstHit(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit best, Transform ignoreUnder = null)
     {
         best = default;
         bool found = false;
         var root = PlayerRoot;
-        var hits = Physics.RaycastAll(origin, direction, maxDistance, ~0, QueryTriggerInteraction.Ignore);
-        foreach (var hit in hits)
+        int count = Physics.RaycastNonAlloc(origin, direction, s_RayHits, maxDistance, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
         {
+            var hit = s_RayHits[i];
             if (root != null && hit.transform.root == root)
                 continue;
             if (TailPass.IsTailCollider(hit.collider))
                 continue;                       // the tail is solid for the player, but beams and spells go through it
+            if (ignoreUnder != null && hit.transform.IsChildOf(ignoreUnder))
+                continue;
             if (!found || hit.distance < best.distance)
             {
                 best = hit;
@@ -73,10 +82,44 @@ public static class SnakeRoomUtil
         return found;
     }
 
-    /// <summary>
-    /// A spell was cast: find what the wand points at, and if it is a SpellTarget, tell it.
-    /// The real wand is used when it is active, otherwise the camera (so it also works in the editor).
-    /// </summary>
+    // ---------------------------------------------------------------- stage 4c helpers
+
+    /// <summary>True in the room's own test scene (named SnakeRoom). In the team's main scene it is false.</summary>
+    public static bool IsTestScene
+    {
+        get { return UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLowerInvariant() == "snakeroom"; }
+    }
+
+    static AudioClip s_SelectClip, s_DeniedClip;
+
+    /// <summary>The wand's "select" sound, made once (the shared SpellSounds makes a new clip on every call).</summary>
+    public static AudioClip SelectClip()
+    {
+        if (s_SelectClip == null)
+            s_SelectClip = SpellSounds.Select();
+        return s_SelectClip;
+    }
+
+    /// <summary>A soft "nothing happens" knock + a tiny buzz in the wand hand (a spell that was cast in the wrong order).</summary>
+    public static void Denied()
+    {
+        var wand = Wand.Instance;
+        if (wand == null)
+            return;
+        if (s_DeniedClip == null)
+            s_DeniedClip = SpellSounds.Denied();
+        wand.PlaySound(s_DeniedClip, 0.5f);
+        wand.Haptic(0.2f, 0.05f);
+    }
+
+    /// <summary>A short buzz in the wand hand (used as a silent warning). Does nothing without a wand.</summary>
+    public static void Buzz(float amplitude, float seconds)
+    {
+        var wand = Wand.Instance;
+        if (wand != null)
+            wand.Haptic(amplitude, seconds);
+    }
+
     /// <summary>Where the player aims: the wand tip with a headset, the view in the editor (no headset).</summary>
     public static bool GetAim(out Vector3 origin, out Vector3 direction)
     {

@@ -84,6 +84,12 @@ public class SnakeReflections : MonoBehaviour
     [Tooltip("0 = the shield reflects the snake as if it always faced you (the snake is always seen on the front). 1 = a real mirror, which shows the snake only when the shield is turned exactly right. Between = the shield's tilt still shifts the picture a little.")]
     [Range(0f, 1f)] public float shieldTiltFollow = 0.3f;
 
+    [Header("When the shield model is replaced (optional)")]
+    [Tooltip("An empty object placed on the middle of the new shield's mirror face, with its green (Y) arrow pointing out of the face. Empty = the face is taken from the shield's own size and rotation (right for the builder's flat cylinder).")]
+    public Transform shieldMirrorFace;
+    [Tooltip("Radius (metres) of the mirror patch when Shield Mirror Face is used. 0 = half the face object's scale X.")]
+    public float shieldMirrorRadius = 0f;
+
     [Header("Room box (the snake is only reflected where the real one is inside the room)")]
     public Vector3 roomHalfSize = new Vector3(8f, 3.5f, 8f);
     public float roomCenterHeight = 3.5f;
@@ -115,6 +121,49 @@ public class SnakeReflections : MonoBehaviour
     float m_WetTime, m_Amount;
     bool m_Ready;
     Bounds m_Bounds;
+    // stage 4d: where the visible reflecting patch of the puddle is (for "is the player looking at the reflection?")
+    bool m_PuddleReflects;
+    Vector3 m_PuddleReflectCentre;
+    float m_PuddleReflectRadius;
+
+    /// <summary>The reflections of the room that is in the scene (the snake asks it whether the player looks at a reflection).</summary>
+    public static SnakeReflections Current { get; private set; }
+
+    void OnEnable() { Current = this; }
+
+    void OnDisable()
+    {
+        if (Current == this)
+            Current = null;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { Current = null; }
+
+    /// <summary>
+    /// Stage 4d: is the player's view on the reflection of the snake? True if the view line hits the puddle's reflecting patch
+    /// (a margin around it), or points within "angle" degrees of where the real eyes appear mirrored in the puddle.
+    /// Used so that looking at the puddle is never counted as a stare at the real eyes. It says nothing about the beams or the tail.
+    /// </summary>
+    public bool IsViewOnReflection(Vector3 origin, Vector3 forward, Vector3 realEye, float angle)
+    {
+        if (!m_PuddleReflects)
+            return false;
+        float planeY = m_PuddleReflectCentre.y;
+        if (forward.y < -0.02f && origin.y > planeY)
+        {
+            float t = (planeY - origin.y) / forward.y;
+            Vector3 hit = origin + forward * t;
+            hit.y = planeY;
+            Vector3 flat = hit - m_PuddleReflectCentre;
+            flat.y = 0f;
+            if (flat.magnitude <= m_PuddleReflectRadius + 0.5f)
+                return true;
+        }
+        Vector3 mirrored = new Vector3(realEye.x, 2f * planeY - realEye.y, realEye.z);
+        Vector3 toMirrored = mirrored - origin;
+        return toMirrored.sqrMagnitude > 0.01f && Vector3.Angle(forward, toMirrored) <= angle;
+    }
 
     // ---------------------------------------------------------------- set up
 
@@ -128,10 +177,25 @@ public class SnakeReflections : MonoBehaviour
         settingsVersion = 2;
     }
 
+    /// <summary>
+    /// The stage 4c look: a somewhat bigger pool (it shows the head from more places in the room: about 17 of 25 checked
+    /// player spots and holes instead of 12) and slightly calmer eyes in the water (the real eyes are dimmer now).
+    /// </summary>
+    public void ApplyStage4cDefaults()
+    {
+        if (Mathf.Abs(puddleSizeScale - 2.0f) < 0.001f)
+            puddleSizeScale = 2.3f;
+        if (Mathf.Abs(eyeBoost - 2.5f) < 0.001f)
+            eyeBoost = 1.8f;
+        settingsVersion = 3;
+    }
+
     void Awake()
     {
         if (settingsVersion < 2)
             ApplyStage4bDefaults();
+        if (settingsVersion < 3)
+            ApplyStage4cDefaults();
         if (basilisk == null) basilisk = GetComponent<Basilisk>();
         if (basilisk == null) basilisk = GetComponentInParent<Basilisk>();
         if (room == null && basilisk != null) room = basilisk.room;
@@ -405,6 +469,9 @@ public class SnakeReflections : MonoBehaviour
         centre = new Vector3(point.x, point.y + PuddleLift, point.z);
 
         bool visible = size > 0.01f;
+        m_PuddleReflects = mirrors && size > 0.05f;
+        m_PuddleReflectCentre = centre;
+        m_PuddleReflectRadius = puddleRadius * puddleSizeScale * size * MaskScale;
         m_WaterGo.SetActive(visible);
         m_PuddleMaskGo.SetActive(visible && mirrors);
         if (!visible)
@@ -432,13 +499,27 @@ public class SnakeReflections : MonoBehaviour
 
         Transform s = shield.transform;
         Vector3 eye = (basilisk.eyeLeft.position + basilisk.eyeRight.position) * 0.5f;
-        normal = s.up;
-        if (Vector3.Dot(normal, eye - s.position) < 0f)
-            normal = -normal;                                  // the face that looks at the snake
-        float halfThickness = Mathf.Abs(s.lossyScale.y);       // the shield is a squashed cylinder: its face is this far from the middle
-        centre = s.position + normal * (halfThickness + 0.008f);
+        float radius;
+        if (shieldMirrorFace != null)
+        {
+            // a replaced shield model: the face is given by a marker object (no dependence on the model's shape or scale)
+            normal = shieldMirrorFace.up;
+            if (Vector3.Dot(normal, eye - shieldMirrorFace.position) < 0f)
+                normal = -normal;
+            centre = shieldMirrorFace.position + normal * 0.008f;
+            radius = (shieldMirrorRadius > 0f ? shieldMirrorRadius : Mathf.Abs(shieldMirrorFace.lossyScale.x) * 0.5f) * 0.97f;
+        }
+        else
+        {
+            normal = s.up;
+            if (Vector3.Dot(normal, eye - s.position) < 0f)
+                normal = -normal;                                  // the face that looks at the snake
+            float halfThickness = Mathf.Abs(s.lossyScale.y);       // the shield is a squashed cylinder: its face is this far from the middle
+            centre = s.position + normal * (halfThickness + 0.008f);
+            radius = Mathf.Abs(s.lossyScale.x) * 0.5f * 0.97f;
+        }
         m_ShieldMaskGo.transform.SetPositionAndRotation(centre, Quaternion.FromToRotation(Vector3.up, normal));
-        m_ShieldMaskGo.transform.localScale = Vector3.one * (Mathf.Abs(s.lossyScale.x) * 0.5f * 0.97f);
+        m_ShieldMaskGo.transform.localScale = Vector3.one * radius;
         return true;
     }
 
@@ -505,26 +586,30 @@ public class SnakeReflections : MonoBehaviour
             if (length < 0.5f)
                 continue;
             var block = m_ConeBlocks[i];
-            block.SetColor(ColorId, beamReflectionColor * (puddleBrightness * reflectionBoost * 0.8f));
+            // Stage 4d: the marker turns orange-red and thicker when this beam is close to the player (time to step away).
+            float threat = basilisk.BeamThreat;
+            Color markerColor = Color.Lerp(beamReflectionColor, new Color(1f, 0.35f, 0.12f), threat);
+            block.SetColor(ColorId, markerColor * (puddleBrightness * reflectionBoost * 0.8f * (1f + 0.4f * threat)));
             block.SetVector(PlaneId, plane);
             block.SetVector(ClipMinId, clipMin);
             block.SetVector(ClipMaxId, clipMax);
             block.SetFloat(FadeId, puddleFadeDistance);
             rp.matProps = block;
-            float thin = 0.5f * Mathf.Clamp(widthScale, 0.5f, 1.7f);          // thinner than the real beam: a marker, not a floodlight
+            float thin = 0.5f * Mathf.Clamp(widthScale, 0.5f, 1.7f) * (1f + 0.5f * threat);          // thinner than the real beam: a marker, not a floodlight
             var trs = Matrix4x4.TRS(from, Quaternion.LookRotation(d / length, Vector3.up), new Vector3(thin, thin, length));
             Graphics.RenderMesh(rp, m_ConeMesh, 0, flip * trs);
         }
     }
 
     // The colour of a part right now: the same as the real one (so it turns grey with the snake).
+    // (The real eyes are dimmed in stage 4c; the reflection uses their full colour, so the puddle shows them clearly.)
     Color PartColor(int i)
     {
         var mat = m_Parts[i].sharedMaterial;
         if (mat == null)
             return Color.black;
         if (m_IsEye[i])
-            return mat.HasProperty(ColorId) ? mat.GetColor(ColorId) : Color.yellow;
+            return basilisk != null ? basilisk.EyeFullColor : (mat.HasProperty(ColorId) ? mat.GetColor(ColorId) : Color.yellow);
         Color baseColor = mat.HasProperty(BaseColorId) ? mat.GetColor(BaseColorId) : Color.gray;
         Color self = mat.HasProperty(SelfLightId) ? mat.GetColor(SelfLightId) : Color.black;
         return baseColor * 0.6f + self;

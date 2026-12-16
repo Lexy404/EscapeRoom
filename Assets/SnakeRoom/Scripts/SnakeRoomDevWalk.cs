@@ -11,7 +11,8 @@ public class SnakeRoomDevWalk : MonoBehaviour
     float m_Pitch;
 
     // No headset connected = no valid XR head device. (XRSettings would need the "VR" module, which this project does not include.)
-    bool Active => Application.isEditor && !UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
+    // Stage 4c: only in the room's own test scene (named SnakeRoom). In the team's main scene it would fight with their own controls.
+    bool Active => Application.isEditor && SnakeRoomUtil.IsTestScene && !UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
 
     void Update()
     {

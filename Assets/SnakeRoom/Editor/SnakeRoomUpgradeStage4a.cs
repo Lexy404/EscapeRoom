@@ -21,7 +21,13 @@ public static class SnakeRoomUpgradeStage4a
                 "The open scene is \"" + scene.name + "\".\nThis only works in the scene named \"SnakeRoom\", so nothing was changed.", "OK");
             return;
         }
-        var wand = Object.FindFirstObjectByType<Wand>(FindObjectsInactive.Include);
+        Wand wand = null;
+        foreach (var go in scene.GetRootGameObjects())      // (walks the scene itself: no FindObject... call, whose overloads are being deprecated)
+        {
+            wand = go.GetComponentInChildren<Wand>(true);
+            if (wand != null)
+                break;
+        }
         if (wand == null)
         {
             EditorUtility.DisplayDialog("SnakeRoom", "No wand (object \"PlayerWand\") was found in this scene. Nothing was changed.", "OK");

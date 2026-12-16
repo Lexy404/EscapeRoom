@@ -33,6 +33,8 @@ public class ShieldTarget : SpellTarget
     Color m_GlowBase = new Color(0.3f, 0.4f, 0.55f);
     float m_RimProgress;
     float m_NextHint, m_MessageShownAt = -100f;
+    string m_LastText;
+    bool m_Interrupted;
 
     public bool IsPlaced { get; private set; }
 
@@ -132,18 +134,60 @@ public class ShieldTarget : SpellTarget
         }
     }
 
+    // Stage 4d: while the tail is warning the player, the warning has priority: an instruction waits (it is shown again afterwards).
+    static bool TailWarningActive
+    {
+        get
+        {
+            var room = SnakeRoomController.Current;
+            return room != null && room.tailPass != null && room.tailPass.WarningActive;
+        }
+    }
+
     void Say(string text)
     {
+        m_LastText = text;
+        if (TailWarningActive)
+        {
+            m_Interrupted = true;                      // shown when the player is free of the tail
+            return;
+        }
+        m_Interrupted = false;
         m_MessageShownAt = Time.time;
         SnakeRoomUtil.Say(text, messageSeconds);       // a timed message: it disappears by itself
     }
 
-    /// <summary>Closes our own message if it is still on screen (not someone else's).</summary>
+    /// <summary>Closes our own message if it is still on screen (not someone else's). Also forgets an instruction that was waiting.</summary>
     public void HideMessage()
     {
         if (GameHUD.Instance != null && GameHUD.Instance.IsShowingMessage && Time.time - m_MessageShownAt < messageSeconds + 1f)
             GameHUD.Instance.DismissMessage();
         m_MessageShownAt = -100f;
+        m_Interrupted = false;
+    }
+
+    /// <summary>
+    /// Stage 4d (called by the tail's warning): if our instruction is on screen, take it down so the warning can be shown, and
+    /// remember to show it again. False = a message of someone else is on screen (it is left alone).
+    /// </summary>
+    public bool InterruptInstruction()
+    {
+        if (GameHUD.Instance == null || !GameHUD.Instance.IsShowingMessage || Time.time - m_MessageShownAt >= messageSeconds + 1f)
+            return false;
+        GameHUD.Instance.DismissMessage();
+        m_MessageShownAt = -100f;
+        m_Interrupted = true;
+        return true;
+    }
+
+    /// <summary>Stage 4d: shows the instruction again if the tail's warning took it away (and it still applies).</summary>
+    public void ResumeInstruction()
+    {
+        if (!m_Interrupted || !IsPlaced || string.IsNullOrEmpty(m_LastText))
+            return;
+        if (GameHUD.Instance != null && GameHUD.Instance.IsShowingMessage)
+            return;                                    // something else is on screen: the regular reminder will come later
+        Say(m_LastText);
     }
 
     public override void OnSpell(string spellId)
@@ -161,7 +205,10 @@ public class ShieldTarget : SpellTarget
             return;
         }
         if (flames != null && !flames.Extinguished)
-            return;                       // still burning: nothing happens
+        {
+            SnakeRoomUtil.Denied();       // still burning: nothing happens (a soft knock tells the player it did not work)
+            return;
+        }
         StartCoroutine(Fly());
     }
 
@@ -183,7 +230,8 @@ public class ShieldTarget : SpellTarget
         transform.SetPositionAndRotation(placePoint.position, LandingRotation);
         m_Flying = false;
         IsPlaced = true;
-        glow.SetActive(true);
+        if (glow != null)
+            glow.SetActive(true);          // (a replaced model may have no glow object)
         m_NextHint = Time.time + 3f;        // first reminder soon after landing
     }
 
@@ -212,5 +260,6 @@ public class ShieldTarget : SpellTarget
         if (glow != null)
             glow.SetActive(false);
         m_MessageShownAt = -100f;
+        m_Interrupted = false;
     }
 }

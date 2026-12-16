@@ -3,6 +3,9 @@ using UnityEngine;
 
 /// <summary>
 /// The conductor of Room 4 ("The Basilisk's Lair").
+/// Stage 4c: the room is only "alive" while the player is inside it (so it can sit in the team's main scene without waking
+/// up when Lumos is used in another room), the tail and the snake's gaze can petrify (all through PlayerPetrified), and the
+/// view darkens gradually with whichever danger is bigger.
 ///   Entry  : dark room, a tail slides by now and then.
 ///   Lumos  : after the wand light has been on for a moment, the basilisk wakes up.
 ///   (Basilisk, FireBowl, GreenFlames and ShieldTarget handle their own parts.)
@@ -30,6 +33,22 @@ public class SnakeRoomController : MonoBehaviour
     [Tooltip("Stage 4b: while the snake is awake the tail passes again every so often (random seconds, min and max).")]
     public Vector2 tailAwakeRange = new Vector2(18f, 28f);
 
+    [Header("Stage 4c")]
+    [Tooltip("The first teleport to the start point (when the scene starts) happens only in the test scene named SnakeRoom. In the team's main scene the room never moves the player at start.")]
+    public bool teleportOnlyInTestScene = true;
+    [Tooltip("After a petrify, nothing can petrify the player again for this many seconds (no chain of unavoidable fails).")]
+    public float respawnGraceSeconds = 1.5f;
+    [Tooltip("The room only reacts while the player is inside it, plus this margin (metres) around the walls.")]
+    public float insideMargin = 0.6f;
+    [Tooltip("Hebrew hint (once) that the puddle shows the snake safely. Empty = no hint.")]
+    public string reflectionHint = "כדאי להביט במים שעל הרצפה, לא בנחש עצמו";
+    [Tooltip("How long the hint stays on screen (seconds).")]
+    public float reflectionHintSeconds = 5f;
+
+    [Header("Stage 4d")]
+    [Tooltip("Off = no new tail passes once the shield stands (a tail that is already passing stays dangerous). On = the tail keeps coming until the snake starts to turn to stone.")]
+    public bool tailInEnding = true;
+
     [Header("Room air (only while the player is inside this room; the forest's settings come back on leaving)")]
     public bool darkAir = true;
     public Color fogColor = new Color(0.005f, 0.005f, 0.008f);
@@ -41,11 +60,70 @@ public class SnakeRoomController : MonoBehaviour
 
     public bool IsDead { get; private set; }
 
+    /// <summary>Set by the snake every frame: how close the beams / the gaze are to petrifying the player (0..1). Used for the view darkening.</summary>
+    public float BeamDanger { get; set; }
+
+    /// <summary>Has the "look at the water" hint been shown in this play (it is shown only once)?</summary>
+    public bool ReflectionHintShown { get; set; }
+
+    int m_InsideFrame = -1;
+    bool m_Inside;
+    float m_NoKillUntil;
+    float m_LastOverlay = -1f;
+
+    /// <summary>
+    /// Is the player inside the room (the walls plus a small margin)? While they are not, the snake, the tail, the spells
+    /// and the wake-up timer all sleep, so the room does not disturb the other rooms of the game.
+    /// </summary>
+    public bool PlayerInside
+    {
+        get
+        {
+            if (m_InsideFrame == Time.frameCount)
+                return m_Inside;
+            m_InsideFrame = Time.frameCount;
+            var cam = Camera.main;
+            if (cam == null)
+            {
+                m_Inside = false;
+                return false;
+            }
+            Vector3 p = transform.InverseTransformPoint(cam.transform.position) - Vector3.up * roomCenterHeight;
+            m_Inside = Mathf.Abs(p.x) < roomHalfSize.x + insideMargin
+                    && Mathf.Abs(p.y) < roomHalfSize.y + 1f
+                    && Mathf.Abs(p.z) < roomHalfSize.z + insideMargin;
+            return m_Inside;
+        }
+    }
+
+    /// <summary>
+    /// The tail may petrify while the puzzle is still on, also after the shield stands (stage 4d). Never once the snake has started
+    /// to turn to stone, after the win, during a reset or right after one.
+    /// </summary>
+    public bool TailMayHurt
+    {
+        get
+        {
+            return !IsDead && !m_Won && Time.time >= m_NoKillUntil && PlayerInside
+                && (basilisk == null || !basilisk.IsEnding);
+        }
+    }
+
+    /// <summary>Is this point in the small safe area around the start point? (Used by the tail: it never hurts there.)</summary>
+    public bool InSpawnSafeArea(Vector3 point)
+    {
+        if (startPoint == null || basilisk == null)
+            return false;
+        Vector3 flat = point - startPoint.position;
+        flat.y = 0f;
+        return flat.magnitude < basilisk.safeSpawnRadius;
+    }
+
     /// <summary>The room that is currently in the scene (spells ask it whether the puzzle is open).</summary>
     public static SnakeRoomController Current { get; private set; }
 
-    /// <summary>Spells on the puzzle only work after the snake woke up (so the room can't be solved in the dark).</summary>
-    public bool PuzzleOpen => basilisk != null && basilisk.IsAwake && !IsDead && !m_Won;
+    /// <summary>Spells on the puzzle only work after the snake woke up (so the room can't be solved in the dark), and only while the player is in the room.</summary>
+    public bool PuzzleOpen => basilisk != null && basilisk.IsAwake && !IsDead && !m_Won && PlayerInside;
 
     float m_LumosTimer, m_TailTimer, m_NextTail = 2.5f, m_Alpha;
     bool m_Won;
@@ -64,7 +142,23 @@ public class SnakeRoomController : MonoBehaviour
     void OnEnable()
     {
         Current = this;
+        // If the room was switched off in the middle of a petrify or while the gate was opening (e.g. by the main scene),
+        // the coroutine stopped with it: put the room back in order instead of staying stuck.
+        if (IsDead)
+        {
+            IsDead = false;
+            SetStoneAmount(0f);
+        }
+        if (basilisk != null && basilisk.IsStone && gate != null && !m_Won)
+        {
+            gate.position = m_GateClosed + Vector3.up * 3.2f;
+            if (book != null)
+                book.gameObject.SetActive(true);
+        }
     }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { Current = null; }
 
     void OnDisable()
     {
@@ -73,16 +167,37 @@ public class SnakeRoomController : MonoBehaviour
         RestoreAir();
     }
 
+    void Awake()
+    {
+        if (gate != null)
+            m_GateClosed = gate.position;
+    }
+
     void Start()
     {
         m_GateClosed = gate.position;
-        ResetRoom(teleportOnStart, false);
+        bool teleport = teleportOnStart && (!teleportOnlyInTestScene || SnakeRoomUtil.IsTestScene);
+        ResetRoom(teleport, false);
     }
 
     void Update()
     {
         if (IsDead || m_Won)
             return;
+
+        // The view darkens with the bigger of the two dangers (the snake's beams / gaze, or the tail).
+        float danger = Mathf.Max(BeamDanger, tailPass != null ? tailPass.Danger : 0f);
+        if (!Mathf.Approximately(danger, m_LastOverlay))
+        {
+            m_LastOverlay = danger;
+            SetStoneAmount(danger);
+        }
+
+        if (!PlayerInside)
+        {
+            m_LumosTimer = 0f;           // the room sleeps while the player is somewhere else
+            return;
+        }
 
         if (!basilisk.IsAwake)
         {
@@ -93,7 +208,7 @@ public class SnakeRoomController : MonoBehaviour
 
         // The tail slides through the room now and then, also while the snake is awake (it is an obstacle, stage 4b).
         // Not in the ending (the shield stands) and never through the player: it stops by itself if someone is in the way.
-        if (!shield.IsPlaced)
+        if (!basilisk.IsEnding && (tailInEnding || !shield.IsPlaced))
         {
             m_TailTimer += Time.deltaTime;
             if (m_TailTimer >= m_NextTail)
@@ -186,11 +301,25 @@ public class SnakeRoomController : MonoBehaviour
         m_OverlayMaterial.color = new Color(0.1f, 0.1f, 0.11f, m_Alpha * 0.9f);
     }
 
-    /// <summary>The player stood in the beam too long.</summary>
-    public void PlayerPetrified()
+    /// <summary>The player stood in the beam too long (or was held by the tail). "cause" is only written to the Console, to help find out what petrified them.</summary>
+    public void PlayerPetrified(string cause = null)
     {
-        if (!IsDead)
-            StartCoroutine(DeathRoutine());
+        if (IsDead || m_Won || Time.time < m_NoKillUntil)
+            return;
+        if (basilisk != null && basilisk.IsEnding)
+            return;                              // stage 4d: from the moment the snake turns to stone the player is safe
+        Debug.Log("[SnakeRoom] Player petrified by " + (string.IsNullOrEmpty(cause) ? "(unknown)" : cause));
+        StartCoroutine(DeathRoutine());
+    }
+
+    /// <summary>Stage 4d: the final petrification started. The tail stops being dangerous at once and the warning goes away.</summary>
+    public void OnPetrifyStarted()
+    {
+        BeamDanger = 0f;
+        if (tailPass != null)
+            tailPass.ClearDanger();
+        SetStoneAmount(0f);
+        m_LastOverlay = -1f;
     }
 
     /// <summary>The basilisk turned to stone: the room is solved.</summary>
@@ -222,6 +351,7 @@ public class SnakeRoomController : MonoBehaviour
             yield return null;
         }
         SetStoneAmount(0f);
+        m_LastOverlay = -1f;
         IsDead = false;
     }
 
@@ -262,6 +392,9 @@ public class SnakeRoomController : MonoBehaviour
         if (m_GateRoutine != null)
             StopCoroutine(m_GateRoutine);
         m_Won = false;
+        BeamDanger = 0f;
+        m_LastOverlay = -1f;
+        m_NoKillUntil = keepProgress ? Time.time + Mathf.Max(0f, respawnGraceSeconds) : 0f;
         m_LumosTimer = 0f;
         m_TailTimer = 0f;
         m_NextTail = 2.5f;
@@ -275,8 +408,9 @@ public class SnakeRoomController : MonoBehaviour
             shield.ResetState();       // also stops a shield that was still flying: it goes home and can be sent again
         basilisk.ResetState();
         // Back to the very start: the wand light goes out too, so the snake sleeps until Lumos is cast again.
+        // (Not at the very start of the main scene, when the player is somewhere else: then Lumos is none of our business.)
         var lumos = Wand.Instance != null ? Wand.Instance.FindSpell<LumosSpell>() : null;
-        if (lumos != null)
+        if (lumos != null && (teleport || PlayerInside))
             lumos.SetLit(false, false);
         if (teleport)
             TeleportToStart();

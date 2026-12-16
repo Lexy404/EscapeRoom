@@ -244,6 +244,9 @@ public static class SnakeRoomBuilder
         // ---------- fake reflections of the snake (puddle + shield); does nothing if the stage 3 shaders are not in the project
         SnakeRoomUpgradeStage3.Setup(root.gameObject, null, "Build", false);
 
+        // ---------- stage 4e: stone covers (hatches) on the holes, and more holes (13 in the walls, 3 in the ceiling, 2 in the floor)
+        SnakeRoomUpgradeStage4e.Setup(root.gameObject, null, "Build", false);
+
         // ---------- save as a prefab and finish
         PrefabUtility.SaveAsPrefabAssetAndConnect(root.gameObject, Folder + "/SnakeRoom.prefab", InteractionMode.AutomatedAction);
         AssetDatabase.SaveAssets();

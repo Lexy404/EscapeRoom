@@ -21,6 +21,7 @@ public class GreenFlames : SpellTarget
         if (room != null && room.fireBowl != null && !room.fireBowl.WasLit)
         {
             Debug.Log("[SnakeRoom] Aguamenti does nothing yet: light the fire bowl first.");
+            SnakeRoomUtil.Denied();         // a soft knock: "not yet" (no words, so the order is not given away)
             return;
         }
         Extinguished = true;

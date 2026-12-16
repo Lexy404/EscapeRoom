@@ -10,6 +10,8 @@ public class FireBowl : SpellTarget
     public float burnSeconds = 60f;
 
     float m_TimeLeft;
+    Vector3 m_FlameBase = Vector3.one;     // the flame's own size in the scene (a replaced flame model keeps its size)
+    bool m_FlameBaseSet;
 
     public bool IsLit => m_TimeLeft > 0f;
 
@@ -35,8 +37,13 @@ public class FireBowl : SpellTarget
             m_TimeLeft -= Time.deltaTime;
             if (!flame.activeSelf)
                 flame.SetActive(true);
-            float size = 0.55f + 0.15f * Mathf.PerlinNoise(Time.time * 6f, 0f);   // flicker
-            flame.transform.localScale = Vector3.one * size;
+            if (!m_FlameBaseSet)
+            {
+                m_FlameBase = flame.transform.localScale;
+                m_FlameBaseSet = true;
+            }
+            float flicker = (0.55f + 0.15f * Mathf.PerlinNoise(Time.time * 6f, 0f)) / 0.6f;   // 0.92 .. 1.17 of its own size
+            flame.transform.localScale = m_FlameBase * flicker;
         }
         else if (flame.activeSelf)
         {
