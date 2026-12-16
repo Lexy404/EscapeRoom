@@ -15,6 +15,8 @@ public class Levitatable : MonoBehaviour
     [SerializeField] private bool keepLevel = true;
     [Tooltip("Wood sounds hollow, stone dull.")]
     [SerializeField] private bool wooden;
+    [Tooltip("Rubble: once it has fallen into the depths it is gone, instead of returning to its place.")]
+    [SerializeField] private bool goneWhenFallen;
 
     static readonly List<Levitatable> s_All = new List<Levitatable>();
     static readonly int s_SelfLight = Shader.PropertyToID("_SelfLight");
@@ -129,8 +131,13 @@ public class Levitatable : MonoBehaviour
     {
         if (!IsCarried && m_PlayerIgnored && (m_Player == null || !m_Player.bounds.Intersects(Bounds)))
             IgnorePlayer(false);
-        if (transform.localPosition.y < m_HomePosition.y - 4f)
-            ReturnHome();
+        if (transform.localPosition.y < m_HomePosition.y - (goneWhenFallen ? 6.5f : 4f))
+        {
+            if (goneWhenFallen)
+                gameObject.SetActive(false);
+            else
+                ReturnHome();
+        }
     }
 
     /// <summary>Back to where it stood at the start.</summary>

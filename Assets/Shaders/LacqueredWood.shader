@@ -105,7 +105,7 @@ Shader "EscapeRoom/LacqueredWood"
                 {
                     float3 toRoom = ToLine(input.positionWS, _RoomLightA.xyz, _RoomLightB.xyz);
                     float room2 = max(dot(toRoom, toRoom), 1e-4);
-                    shine += _RoomLightColor.rgb * (RoomFalloff(room2) * Shine(n, v, (half3)(toRoom * rsqrt(room2)), _CoatPower));
+                    shine += _RoomLightColor.rgb * (RoomFalloff(room2, _RoomLightA.w) * Shine(n, v, (half3)(toRoom * rsqrt(room2)), _CoatPower));
                 }
                 // ... the light from above a soft one along the wand, and at its edges it mirrors the surroundings.
                 half3 fill = ambient + _SelfLight.rgb;

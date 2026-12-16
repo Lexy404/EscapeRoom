@@ -18,6 +18,7 @@
 // repeat with the masonry (with _UseMeshUV it follows the mesh's UVs, taken as metres). _MossLevel = how much moss, _MossLow = how much more of it near the floor.
 // _Dust lays a layer of dust on whatever faces up (furniture), patchy after the dirt of _GrimeMap (box-projected in the
 // object's space with _GrimeTile, so it stays put on things that move).
+// _Abyss: below the dungeon's floor everything fades to black within this many metres, whatever shines on it (the pit).
 // SRP-Batcher compatible and single-pass-instanced stereo safe (Quest).
 Shader "EscapeRoom/DungeonStone"
 {
@@ -55,6 +56,7 @@ Shader "EscapeRoom/DungeonStone"
         [Toggle] _DustFlat ("Dust only on level surfaces", Float) = 0
         _DustFilm ("Thin film of dust on all sides (bottles)", Range(0, 1)) = 0
         _DustColor ("Dust colour", Color) = (0.5, 0.47, 0.42, 1)
+        _Abyss ("Black this far below the floor (m, 0 = off)", Float) = 0
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src blend", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst blend", Float) = 0
         [Enum(Off, 0, On, 1)] _ZWrite ("ZWrite", Float) = 1
@@ -98,6 +100,7 @@ Shader "EscapeRoom/DungeonStone"
             half _DustFlat;
             half _DustFilm;
             half4 _DustColor;
+            float _Abyss;
         CBUFFER_END
         float4x4 _DungeonWorldToLocal;
         ENDHLSL
@@ -281,6 +284,11 @@ Shader "EscapeRoom/DungeonStone"
                     color += albedo.rgb * RoomLightVolume(input.positionWS) * 0.7;
                 color = lerp(MixFog(color, input.fogFactor), color, saturate(beam * 2.0) * 0.6);
                 color += _WandLightColor.rgb * (falloff * 0.12 * (1.0 - ComputeFogIntensity(input.fogFactor)));
+                if (_Abyss > 0.001)
+                {
+                    half depth = saturate(1.0 + input.grimeUV.z / _Abyss);
+                    color *= depth * depth;
+                }
                 return half4(color, _GlossMask > 0.5 ? 1.0 : albedo.a);
             }
             ENDHLSL

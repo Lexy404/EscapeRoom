@@ -272,6 +272,55 @@ public static class DungeonSounds
         return Finish("GoldWriting", data, 0.55f);
     }
 
+    /// <summary>Stone giving way: a few dry snaps, then grit trickling down.</summary>
+    public static AudioClip StoneCrack(int seed)
+    {
+        var rng = new System.Random(seed);
+        var data = new float[(int)(1.5f * Rate)];
+        float lp = 0f, slow = 0f;
+        float[] at = { 0.01f, 0.13f, 0.19f, 0.42f };
+        float[] loud = { 1f, 0.5f, 0.75f, 0.6f };
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = (float)i / Rate;
+            float n = (float)rng.NextDouble() * 2f - 1f;
+            lp += (n - lp) * 0.45f;
+            slow += (n - slow) * 0.05f;
+            for (int k = 0; k < at.Length; k++)
+                if (t > at[k])
+                    data[i] += loud[k] * (lp * Mathf.Exp(-(t - at[k]) * 70f) + slow * 3f * Mathf.Exp(-(t - at[k]) * 22f));
+            float trickle = Mathf.Clamp01(t / 0.4f) * Mathf.Exp(-t * 2f);
+            if (rng.NextDouble() < 0.004)
+                data[i] += n * trickle;
+            data[i] += (n - lp) * trickle * 0.05f;
+        }
+        CaveReverb(data, 0.35f, rng);
+        return Finish("StoneCrack", data, 0.8f);
+    }
+
+    /// <summary>A ceiling coming down: a deep roar with stones breaking in it, dying away in falling grit.</summary>
+    public static AudioClip Collapse(float seconds, int seed)
+    {
+        var rng = new System.Random(seed);
+        var data = new float[(int)((seconds + 1f) * Rate)];
+        float brown = 0f, low = 0f, mid = 0f;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = (float)i / Rate;
+            float n = (float)rng.NextDouble() * 2f - 1f;
+            brown = Mathf.Clamp(brown + n * 0.05f, -1f, 1f) * 0.998f;
+            low += (brown - low) * 0.06f;
+            mid += (n - mid) * 0.22f;
+            float env = Mathf.Clamp01(t / 0.08f) * Mathf.Exp(-Mathf.Max(0f, t - seconds * 0.45f) * 2.2f);
+            float breaking = Mathf.PerlinNoise(t * 11f, seed * 0.37f);
+            data[i] = env * (low * 2f + mid * 0.5f * breaking * breaking) + mid * 0.06f * Mathf.Exp(-t * 0.9f);
+            if (rng.NextDouble() < 0.0015)
+                data[i] += n * 0.4f * Mathf.Exp(-t * 1.1f);
+        }
+        CaveReverb(data, 0.35f, rng);
+        return Finish("Collapse", data, 0.85f);
+    }
+
     /// <summary>Something heavy set down: wood knocks hollow, stone is a dull blow with grit.</summary>
     public static AudioClip Thud(bool wood, int seed)
     {

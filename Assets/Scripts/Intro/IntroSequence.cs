@@ -88,6 +88,10 @@ public class IntroSequence : MonoBehaviour
     [Header("Development")]
     [Tooltip("DEV ONLY: skip the slideshow, the forest and the fall; start standing at the landing point in the dungeon. Turn off for the real game!")]
     [SerializeField] private bool startInDungeon;
+    [Tooltip("DEV ONLY, with startInDungeon: start here instead of the landing point. Empty = the landing point.")]
+    [SerializeField] private Transform devStartPoint;
+    [Tooltip("DEV ONLY, with startInDungeon: this book opens by itself, so its spell is known. Empty = none.")]
+    [SerializeField] private SpellBook devLearn;
 
     [Header("Fall thoughts (HUD)")]
     [Tooltip("When the rumble under the feet starts; replaced by the scream.")]
@@ -761,12 +765,14 @@ public class IntroSequence : MonoBehaviour
         var cc = xrOrigin != null ? xrOrigin.GetComponent<CharacterController>() : null;
         if (cc != null)
             cc.enabled = false;
-        StandAtLanding();
+        StandAt(devStartPoint != null ? devStartPoint : landingPoint);
         if (cc != null)
             cc.enabled = true;
         if (fadeGroup != null)
             yield return Fade(1f, 0f, 1.5f);
         m_State = State.Done;
+        if (devLearn != null)
+            devLearn.Open();
         DungeonEntered?.Invoke();
     }
 

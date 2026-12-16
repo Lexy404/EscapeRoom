@@ -26,13 +26,18 @@ public class LeviosaSpell : Spell
     [SerializeField] private float maxSpeed = 4.5f;
     [Tooltip("Stuck farther than this from where the wand wants it: the spell breaks.")]
     [SerializeField] private float breakDistance = 2f;
+    [Tooltip("Shown while the player carries something and has never used the stick yet. Empty = nothing.")]
+    [TextArea]
+    [SerializeField] private string stickHint = "הטו את הג'ויסטיק הימני למעלה כדי להרחיק את החפץ, ולמטה כדי לקרב אותו.";
+    [SerializeField] private float stickHintDelay = 1f;
     [SerializeField] private Material glowMaterial;
     [SerializeField] private Color glow = new Color(0.10f, 0.085f, 0.04f);
 
     const int RayPoints = 16;
 
     Levitatable m_Target, m_Carried;
-    float m_Hold, m_Stuck, m_LiftTime;
+    float m_Hold, m_Stuck, m_LiftTime, m_StickUsed;
+    bool m_HintShown;       // during this carry
     Vector3 m_UpAxis;   // the object's own axis that is kept upright while it is carried
     AudioClip m_LiftClip, m_ReleaseClip, m_DeniedClip;
     AudioSource m_Hum;
@@ -88,6 +93,7 @@ public class LeviosaSpell : Spell
         m_Hold = Mathf.Clamp(Vector3.Distance(Wand.Tip.position, item.Bounds.center), minHold, maxHold);
         m_Stuck = 0f;
         m_LiftTime = Time.time;
+        m_HintShown = false;
         m_UpAxis = Quaternion.Inverse(item.Body.rotation) * NearestAxis(item.Body.rotation);
         item.SetGlowColor(glow);
         item.Highlight = 1f;
@@ -105,6 +111,7 @@ public class LeviosaSpell : Spell
             return;
         var item = m_Carried;
         m_Carried = null;
+        HideStickHint();
         item.Highlight = 0f;
         item.SetCarried(false, null);
         if (m_Hum != null)
@@ -127,11 +134,36 @@ public class LeviosaSpell : Spell
             {
                 var stick = Wand.Stick;
                 if (Mathf.Abs(stick.y) > 0.35f && Mathf.Abs(stick.y) > Mathf.Abs(stick.x))
+                {
                     m_Hold = Mathf.Clamp(m_Hold + stick.y * pushSpeed * Time.deltaTime, minHold, maxHold);
+                    m_StickUsed += Time.deltaTime;
+                    if (StickLearned)
+                        HideStickHint();
+                }
             }
+            ShowStickHint();
             return;
         }
         Aim(Wand.ActiveSpell == this ? FindTarget() : null);
+    }
+
+    bool StickLearned => m_StickUsed > 0.4f;
+
+    /// <summary>Told at the moment it is useful, once per carry, until the player has really used the stick.</summary>
+    void ShowStickHint()
+    {
+        var hud = GameHUD.Instance;
+        if (m_HintShown || StickLearned || string.IsNullOrEmpty(stickHint) || Time.time - m_LiftTime < stickHintDelay
+            || hud == null || hud.IsShowingMessage)
+            return;
+        m_HintShown = true;
+        hud.ShowMessage(stickHint, 12f);
+    }
+
+    void HideStickHint()
+    {
+        if (m_HintShown && GameHUD.Instance != null)
+            GameHUD.Instance.DismissMessage(stickHint);
     }
 
     void Drop()

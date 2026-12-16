@@ -20,6 +20,13 @@ float4 _RoomLightD;
 float4 _RoomLightPlane;
 half4 _RoomLightColor;
 
+// The next room has a light of its own: a line A-B (A.w = range, 0 = off) that counts only beyond the entrance plane
+// (xyz = normal, w = distance) and takes over from the first room's light within _NextRoomB.w metres.
+float4 _NextRoomA;
+float4 _NextRoomB;
+float4 _NextRoomPlane;
+half4 _NextRoomColor;
+
 #define WAND_BEAM_COS_OUTER 0.94  // ~20 degrees off the axis: dark
 #define WAND_BEAM_COS_INNER 0.985 // ~10 degrees: full brightness
 
@@ -56,9 +63,9 @@ float3 ToLine(float3 positionWS, float3 a, float3 b)
     return ab * saturate(dot(ap, ab) / max(dot(ab, ab), 1e-4)) - ap;
 }
 
-half RoomFalloff(float dist2)
+half RoomFalloff(float dist2, float range)
 {
-    float r = dist2 / (_RoomLightA.w * _RoomLightA.w);
+    float r = dist2 / (range * range);
     float window = saturate(1.0 - r * r);
     return (half)(window * window / (1.0 + dist2 * 0.3));
 }
@@ -68,37 +75,57 @@ bool InSidePassage(float3 positionWS)
     return _RoomLightC.w > 0.0 && dot(positionWS, _RoomLightPlane.xyz) > _RoomLightPlane.w;
 }
 
-half RoomLineLight(float3 positionWS, half3 normalWS, float3 a, float3 b)
+half RoomLineLight(float3 positionWS, half3 normalWS, float3 a, float3 b, float range)
 {
     float3 toLight = ToLine(positionWS, a, b);
     float dist2 = dot(toLight, toLight);
     half ndl = saturate(dot(normalWS, toLight * rsqrt(max(dist2, 1e-4))) * 0.85 + 0.15);
-    return RoomFalloff(dist2) * ndl;
+    return RoomFalloff(dist2, range) * ndl;
+}
+
+// 0 = in the first room, 1 = in the next one.
+half InNextRoom(float3 positionWS)
+{
+    if (_NextRoomA.w <= 0.0)
+        return 0;
+    return (half)smoothstep(0.0, 1.0, (dot(positionWS, _NextRoomPlane.xyz) - _NextRoomPlane.w) / max(_NextRoomB.w, 0.01));
 }
 
 // The stronger of the two lines counts, not their sum: no bright spot where they meet.
 half3 RoomLight(float3 positionWS, half3 normalWS)
 {
-    if (_RoomLightA.w <= 0.0)
-        return 0;
-    half light = RoomLineLight(positionWS, normalWS, _RoomLightA.xyz, _RoomLightB.xyz);
+    half next = InNextRoom(positionWS);
+    half3 color = 0;
+    if (next > 0.0)
+        color = _NextRoomColor.rgb * (next * RoomLineLight(positionWS, normalWS, _NextRoomA.xyz, _NextRoomB.xyz, _NextRoomA.w));
+    if (_RoomLightA.w <= 0.0 || next >= 1.0)
+        return color;
+    half light = RoomLineLight(positionWS, normalWS, _RoomLightA.xyz, _RoomLightB.xyz, _RoomLightA.w);
     if (InSidePassage(positionWS))
-        light = max(light, RoomLineLight(positionWS, normalWS, _RoomLightC.xyz, _RoomLightD.xyz));
-    return _RoomLightColor.rgb * light;
+        light = max(light, RoomLineLight(positionWS, normalWS, _RoomLightC.xyz, _RoomLightD.xyz, _RoomLightA.w));
+    return color + _RoomLightColor.rgb * (light * (1.0 - next));
 }
 
 half3 RoomLightVolume(float3 positionWS)
 {
-    if (_RoomLightA.w <= 0.0)
-        return 0;
-    float3 toLight = ToLine(positionWS, _RoomLightA.xyz, _RoomLightB.xyz);
-    half light = RoomFalloff(dot(toLight, toLight));
+    half next = InNextRoom(positionWS);
+    half3 color = 0;
+    float3 toLight;
+    if (next > 0.0)
+    {
+        toLight = ToLine(positionWS, _NextRoomA.xyz, _NextRoomB.xyz);
+        color = _NextRoomColor.rgb * (next * RoomFalloff(dot(toLight, toLight), _NextRoomA.w));
+    }
+    if (_RoomLightA.w <= 0.0 || next >= 1.0)
+        return color;
+    toLight = ToLine(positionWS, _RoomLightA.xyz, _RoomLightB.xyz);
+    half light = RoomFalloff(dot(toLight, toLight), _RoomLightA.w);
     if (InSidePassage(positionWS))
     {
         toLight = ToLine(positionWS, _RoomLightC.xyz, _RoomLightD.xyz);
-        light = max(light, RoomFalloff(dot(toLight, toLight)));
+        light = max(light, RoomFalloff(dot(toLight, toLight), _RoomLightA.w));
     }
-    return _RoomLightColor.rgb * light;
+    return color + _RoomLightColor.rgb * (light * (1.0 - next));
 }
 
 // Light from the wand (and the room's candles) on a surface: falloff with distance, wrapped diffuse (foliage is thin).
