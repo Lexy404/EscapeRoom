@@ -7,6 +7,7 @@ Shader "EscapeRoom/DungeonDust"
         _BaseMap ("Puff texture", 2D) = "white" {}
         _BaseColor ("Color", Color) = (0.6, 0.58, 0.55, 0.5)
         _Ambient ("Ambient (visible without light)", Range(0, 1)) = 0.12
+        _FloorFade ("Fades out over this height above the floor (m), 0 = off", Float) = 0
     }
     SubShader
     {
@@ -35,7 +36,9 @@ Shader "EscapeRoom/DungeonDust"
                 float4 _BaseMap_ST;
                 half4 _BaseColor;
                 half _Ambient;
+                float _FloorFade;
             CBUFFER_END
+            float4x4 _DungeonWorldToLocal; // set by DungeonSpace.cs; the floor is at y = 0
 
             struct Attributes
             {
@@ -52,6 +55,7 @@ Shader "EscapeRoom/DungeonDust"
                 float2 uv : TEXCOORD0;
                 half3 light : TEXCOORD1;
                 half fogFactor : TEXCOORD2;
+                float height : TEXCOORD3; // above the floor (m)
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -67,6 +71,7 @@ Shader "EscapeRoom/DungeonDust"
                 // Per vertex is enough for soft puffs, and cheap for overlapping particles on Quest.
                 output.light = WandLightVolume(pos.positionWS) + _Ambient;
                 output.fogFactor = ComputeFogFactor(pos.positionCS.z);
+                output.height = mul(_DungeonWorldToLocal, float4(pos.positionWS, 1.0)).y;
                 return output;
             }
 
@@ -75,6 +80,9 @@ Shader "EscapeRoom/DungeonDust"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 half4 c = tex * _BaseColor * input.color;
+                // Without this the floor cuts the puffs off along a straight line.
+                if (_FloorFade > 0.0)
+                    c.a *= smoothstep(0.0, _FloorFade, input.height);
                 c.rgb *= input.light;
                 c.rgb = MixFog(c.rgb, input.fogFactor);
                 return c;

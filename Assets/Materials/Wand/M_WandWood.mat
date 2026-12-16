@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: M_WandWood
-  m_Shader: {fileID: 4800000, guid: d323c343860d145b986aa0af0070a7c1, type: 3}
+  m_Shader: {fileID: 4800000, guid: c1808c67416b54a81b1058ea579101d8, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -24,18 +24,20 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 0e5fd96af00be47eaaa92f89bc355125, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _AlphaToMask: 0
+    - _Coat: 1
+    - _CoatPower: 70
     - _DitherFade: 0
     - _FadeDuration: 0.01
     - _Lit: 1
     m_Colors:
-    - _BaseColor: {r: 0.26, g: 0.15, b: 0.08, a: 1}
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _FadeDistance: {r: 1000, g: 1001, b: 0, a: 0}
-    - _SelfLight: {r: 0, g: 0, b: 0, a: 0}
+    - _SelfLight: {r: 0.2, g: 0.19, b: 0.2, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

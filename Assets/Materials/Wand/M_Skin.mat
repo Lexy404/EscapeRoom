@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: M_Skin
-  m_Shader: {fileID: 4800000, guid: d323c343860d145b986aa0af0070a7c1, type: 3}
+  m_Shader: {fileID: 4800000, guid: ef968a3c0cc9f463797a7f4465e1dd9d, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -27,15 +27,23 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SkinMap:
+        m_Texture: {fileID: 2800000, guid: daf5e87707a504a41b2a224975fcfd3b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _AlphaToMask: 0
     - _DitherFade: 0
     - _FadeDuration: 0.01
     - _Lit: 1
+    - _Relief: 1
     m_Colors:
     - _BaseColor: {r: 0.86, g: 0.66, b: 0.55, a: 1}
+    - _CreaseColor: {r: 0.65999997, g: 0.41999996, b: 0.35999998, a: 1}
     - _FadeDistance: {r: 1000, g: 1001, b: 0, a: 0}
-    - _SelfLight: {r: 0.4, g: 0.38, b: 0.4, a: 1}
+    - _PaleColor: {r: 0.87, g: 0.71, b: 0.59, a: 1}
+    - _PinkColor: {r: 0.87, g: 0.54999995, b: 0.47999996, a: 1}
+    - _SelfLight: {r: 0.39999992, g: 0.37999988, b: 0.39999992, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

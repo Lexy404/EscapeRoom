@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// The player's HUD in VR, built at runtime and drawn on top of the world:
 ///  - a message panel low in the view for the player's thoughts, things they read and things that speak
-///    (<see cref="ShowMessage"/>). A message stays until the player presses A/B/X/Y (or Space/Enter);
+///    (<see cref="ShowMessage"/>). A message stays until the player presses A/B/X/Y (or Space/Enter), 8 s at most;
 ///    messages queue up.
 ///  - the tasks panel in the top-right corner: a titled plate with a numbered list under it, sorted by
 ///    priority (room tasks above the main goal above the story goal, see the Priority constants).
@@ -49,6 +49,8 @@ public class GameHUD : MonoBehaviour
     [SerializeField] private float hintFontSize = 0.34f;
     [Tooltip("A message can't be dismissed sooner than this (so a press meant for something else doesn't skip it).")]
     [SerializeField] private float minSecondsBeforeDismiss = 0.7f;
+    [Tooltip("A message nobody has closed goes away by itself after this long.")]
+    [SerializeField] private float maxSecondsOnScreen = 8f;
 
     [Header("Tasks panel")]
     [Tooltip("Where the top centre of the tasks panel sits: yaw right, pitch up.")]
@@ -128,6 +130,8 @@ public class GameHUD : MonoBehaviour
     Coroutine m_MessageRoutine;
     InputAction m_Continue;
     bool m_ContinuePressed;
+    string m_MessageOnScreen;
+    bool m_Skip; // close the message on screen now
 
     // Tasks panel.
     Transform m_Tasks;
@@ -189,7 +193,7 @@ public class GameHUD : MonoBehaviour
 
     /// <summary>
     /// Shows a line in the message panel, queued after the current one. By default it stays until the player
-    /// presses a button; seconds &gt; 0 hides it by itself after that long instead.
+    /// presses a button (or <see cref="maxSecondsOnScreen"/> have passed); seconds &gt; 0 hides it by itself after that long instead.
     /// </summary>
     public void ShowMessage(string text, float seconds = 0f, MessageStyle style = MessageStyle.Normal)
     {
@@ -200,8 +204,36 @@ public class GameHUD : MonoBehaviour
             m_MessageRoutine = StartCoroutine(MessageLoop());
     }
 
+    /// <summary>Something that cannot wait: takes the place of the message on screen at once, before any queued ones.</summary>
+    public void ShowUrgent(string text, float seconds, MessageStyle style = MessageStyle.Normal)
+    {
+        var waiting = m_Messages.ToArray();
+        m_Messages.Clear();
+        bool cutIn = m_MessageRoutine != null;
+        ShowMessage(text, seconds, style);
+        foreach (var message in waiting)
+            m_Messages.Enqueue(message);
+        if (cutIn)
+            m_Skip = true;
+    }
+
     /// <summary>Closes the message on screen, as if the player had pressed the button.</summary>
     public void DismissMessage() => m_ContinuePressed = true;
+
+    /// <summary>Closes the message on screen and forgets the queued ones (the moment they were about has passed).</summary>
+    public void ClearMessages()
+    {
+        m_Messages.Clear();
+        if (m_MessageRoutine != null)
+            m_Skip = true;
+    }
+
+    /// <summary>Closes this message if it is the one on screen (it no longer applies).</summary>
+    public void DismissMessage(string text)
+    {
+        if (m_MessageRoutine != null && m_MessageOnScreen == text)
+            m_Skip = true;
+    }
 
     /// <summary>
     /// Adds a task. Higher priority goes higher in the list (see the Priority constants); equal priorities keep
@@ -568,6 +600,8 @@ public class GameHUD : MonoBehaviour
         while (m_Messages.Count > 0)
         {
             var message = m_Messages.Dequeue();
+            m_MessageOnScreen = message.text;
+            m_Skip = false;
             bool thought = message.style == MessageStyle.Thought;
             bool waitForPress = message.seconds <= 0f;
             var color = thought ? thoughtColor : messageColor;
@@ -596,13 +630,15 @@ public class GameHUD : MonoBehaviour
             while (true)
             {
                 shown += Time.deltaTime;
+                if (m_Skip)
+                    break;
                 if (waitForPress)
                 {
                     bool ready = shown >= minSecondsBeforeDismiss;
                     var hint = accentColor;
                     hint.a = ready ? Mathf.Clamp01((shown - minSecondsBeforeDismiss) * 3f) * (0.65f + 0.3f * Mathf.Sin(shown * 3.5f)) : 0f;
                     m_Hint.color = hint;
-                    if (ready && m_ContinuePressed)
+                    if ((ready && m_ContinuePressed) || shown >= maxSecondsOnScreen)
                         break;
                 }
                 else if (shown >= message.seconds || m_ContinuePressed)
@@ -614,10 +650,12 @@ public class GameHUD : MonoBehaviour
             }
             m_ContinuePressed = false;
 
-            yield return FadeMessage(color, 1f, 0f, 0.3f);
+            yield return FadeMessage(color, 1f, 0f, m_Skip ? 0.1f : 0.3f);
             m_MessagePanel.gameObject.SetActive(false);
-            yield return new WaitForSeconds(0.15f);
+            if (!m_Skip)
+                yield return new WaitForSeconds(0.15f);
         }
+        m_MessageOnScreen = null;
         m_MessageRoutine = null;
     }
 

@@ -9,7 +9,7 @@ using UnityEngine;
 /// </summary>
 public static class ForestAssetBaker
 {
-    const string TextureFolder = "Assets/Textures/Forest";
+    const string TextureFolder = "Assets/Art/Forest/Textures";
     const string MaterialFolder = "Assets/Materials/Forest";
     const string SimpleLit = "Universal Render Pipeline/Simple Lit";
     const string Unlit = "Universal Render Pipeline/Unlit";

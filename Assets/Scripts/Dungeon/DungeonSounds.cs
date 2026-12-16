@@ -325,6 +325,141 @@ public static class DungeonSounds
         return Finish("Clunk", data, 0.85f);
     }
 
+    const int LoopRate = 16000; // low sounds only: half the work and memory
+
+    /// <summary>
+    /// The hum of the dungeon (stereo loop): air moving through far-off passages, a few hollow resonances that swell and
+    /// fade out of step, and a low note under them. High enough to be heard on the headset's small speakers.
+    /// </summary>
+    public static AudioClip Hum(float seconds, int seed)
+    {
+        int n = (int)(seconds * LoopRate), cross = LoopRate * 2;
+        var data = new float[n * 2];
+        float[] centre = { 95f, 150f, 235f, 390f }, level = { 1f, 0.8f, 0.4f, 0.12f };
+        for (int channel = 0; channel < 2; channel++)
+        {
+            var rng = new System.Random(seed + channel * 101);
+            var raw = new float[n + cross];
+            for (int band = 0; band < centre.Length; band++)
+            {
+                // Band-passed noise; whole swells per loop, so the end meets the start.
+                float f = 2f * Mathf.Sin(Mathf.PI * centre[band] / LoopRate), low = 0f, mid = 0f;
+                int swells = 1 + band;
+                float phase = (float)rng.NextDouble() * 6.283f;
+                for (int i = 0; i < raw.Length; i++)
+                {
+                    low += f * mid;
+                    float high = ((float)rng.NextDouble() * 2f - 1f) - low - 0.12f * mid;
+                    mid += f * high;
+                    float swell = 0.6f + 0.4f * Mathf.Sin(6.2832f * swells * i / n + phase);
+                    raw[i] += mid * level[band] * swell * f * 4f;
+                }
+            }
+            for (int i = 0; i < n; i++)
+            {
+                float v = raw[i];
+                if (i < cross)
+                {
+                    float k = (float)i / cross * Mathf.PI * 0.5f;
+                    v = v * Mathf.Sin(k) + raw[n + i] * Mathf.Cos(k);
+                }
+                data[i * 2 + channel] = v;
+            }
+        }
+        // The note: whole periods per loop.
+        double turn = 2.0 * System.Math.PI / n;
+        double a = System.Math.Round(55.0 * seconds), b = System.Math.Round(110.3 * seconds);
+        float noise = Rms(data);
+        for (int i = 0; i < n; i++)
+        {
+            float v = ((float)System.Math.Sin(turn * a * i) * 0.5f + (float)System.Math.Sin(turn * b * i) * 0.35f)
+                * (0.7f + 0.3f * (float)System.Math.Sin(turn * i)) * noise;
+            data[i * 2] += v;
+            data[i * 2 + 1] += v;
+        }
+        return FinishLoop("DungeonHum", data, 2, 0.8f);
+    }
+
+    /// <summary>Tension (loop, one heartbeat a second): two low notes that grate against each other, and a pulse under them.</summary>
+    public static AudioClip Tension(int seconds, int seed)
+    {
+        int n = seconds * LoopRate;
+        var rng = new System.Random(seed);
+        var data = new float[n];
+        double turn = 2.0 * System.Math.PI / LoopRate; // whole Hz and whole seconds: loops by itself
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / LoopRate;
+            float swell = 0.75f - 0.25f * Mathf.Cos(6.2832f * t / seconds);
+            float v = 0f;
+            for (int h = 1; h <= 4; h++)
+                v += ((float)System.Math.Sin(turn * 98 * h * i) + (float)System.Math.Sin(turn * 104 * h * i)) / (h * h + 1f);
+            v += 0.22f * (float)System.Math.Sin(turn * 277 * i) * (0.5f - 0.5f * Mathf.Cos(6.2832f * 2f * t / seconds));
+            data[i] = v * swell * 0.2f;
+        }
+        // lub-dub
+        for (int beat = 0; beat < seconds; beat++)
+            for (int half = 0; half < 2; half++)
+            {
+                int at = (int)((beat + 0.1f + half * 0.27f) * LoopRate);
+                float strength = (half == 0 ? 1f : 0.65f) * (0.92f + 0.08f * (float)rng.NextDouble());
+                double phase = 0;
+                for (int i = 0; i < LoopRate * 0.28f; i++)
+                {
+                    float t = (float)i / LoopRate;
+                    phase += turn * (62f + 75f * Mathf.Exp(-t * 28f));
+                    data[at + i] += ((float)System.Math.Sin(phase) + 0.3f * (float)System.Math.Sin(2 * phase))
+                        * Mathf.Clamp01(t / 0.006f) * Mathf.Exp(-t * 17f) * strength;
+                }
+            }
+        return FinishLoop("Tension", data, 1, 0.85f);
+    }
+
+    /// <summary>"Solved": three soft bell notes going up in a vault.</summary>
+    public static AudioClip Solved()
+    {
+        var data = new float[(int)(2.6f * Rate)];
+        float[] notes = { 392f, 587.3f, 784f };
+        float[] partial = { 1f, 2.01f, 3.02f }, level = { 1f, 0.3f, 0.1f };
+        for (int note = 0; note < notes.Length; note++)
+        {
+            int at = (int)((0.02f + note * 0.15f) * Rate);
+            for (int p = 0; p < partial.Length; p++)
+            {
+                double step = 2.0 * System.Math.PI * notes[note] * partial[p] / Rate;
+                for (int i = 0; at + i < data.Length; i++)
+                {
+                    float t = (float)i / Rate;
+                    data[at + i] += (float)System.Math.Sin(step * i) * Mathf.Clamp01(t / 0.004f)
+                        * Mathf.Exp(-t * (2.6f + 2f * p)) * level[p] * 0.3f;
+                }
+            }
+        }
+        CaveReverb(data, 0.3f, new System.Random(43));
+        return Finish("Solved", data, 0.7f);
+    }
+
+    static float Rms(float[] data)
+    {
+        double sum = 0;
+        foreach (var v in data)
+            sum += v * v;
+        return (float)System.Math.Sqrt(sum / data.Length);
+    }
+
+    /// <summary>Like <see cref="Finish"/>, but the end runs on into the start: no fade.</summary>
+    static AudioClip FinishLoop(string name, float[] data, int channels, float peak)
+    {
+        float max = 1e-6f;
+        foreach (var v in data)
+            max = Mathf.Max(max, Mathf.Abs(v));
+        for (int i = 0; i < data.Length; i++)
+            data[i] *= peak / max;
+        var clip = AudioClip.Create(name, data.Length / channels, channels, LoopRate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
     /// <summary>
     /// A small Schroeder reverb (parallel damped combs into allpasses): a dense, dark tail like a stone hall, instead
     /// of distinct repeats. <paramref name="wet"/> is the tail's level against the dry sound.
