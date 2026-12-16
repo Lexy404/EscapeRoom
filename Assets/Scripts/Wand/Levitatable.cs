@@ -13,6 +13,8 @@ public class Levitatable : MonoBehaviour
     [SerializeField] private float heaviness = 0.4f;
     [Tooltip("While carried it turns level, so blocks are easy to place.")]
     [SerializeField] private bool keepLevel = true;
+    [Tooltip("A slab: it turns onto its broad side (local y up or down) when lifted, even if it stood on its edge.")]
+    [SerializeField] private bool flat;
     [Tooltip("Wood sounds hollow, stone dull.")]
     [SerializeField] private bool wooden;
     [Tooltip("Rubble: once it has fallen into the depths it is gone, instead of returning to its place.")]
@@ -39,6 +41,7 @@ public class Levitatable : MonoBehaviour
     public Rigidbody Body => m_Body;
     public float Heaviness => heaviness;
     public bool KeepLevel => keepLevel;
+    public bool Flat => flat;
     public bool IsCarried { get; private set; }
     /// <summary>Puzzles can switch this off, e.g. once a block lies where it belongs.</summary>
     public bool CanLift { get; set; } = true;

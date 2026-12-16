@@ -8,7 +8,8 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 /// <summary>
 /// The ceiling of the passage comes down right in front of the player who wants to walk in: once the wall has opened
 /// and they are close, big pieces of masonry fall and block the way, and the player clears it with Wingardium Leviosa.
-/// An invisible barrier stops the player just short of the stones, and they cannot walk while these fall. The fall
+/// An invisible barrier stops the player just short of the stones until there is a gap to walk through (so nobody
+/// squeezes past or climbs over), then it is gone for good; they cannot walk while the stones fall. The fall
 /// itself is animated, not simulated, so the pieces always end up where they stand in the prefab and always block the
 /// way; after that they are ordinary <see cref="Levitatable"/> objects.
 /// </summary>
@@ -33,13 +34,20 @@ public class CeilingCollapse : MonoBehaviour
     [Tooltip("The whole ceiling; replaced by the broken one when the first piece comes off.")]
     [SerializeField] private GameObject intact;
     [SerializeField] private GameObject broken;
-    [Tooltip("Stops the player just short of the stones, from the start until they lie still.")]
+    [Tooltip("Stops the player just short of the stones, from the start until the way is clear.")]
     [SerializeField] private Collider keepOut;
     [SerializeField] private ParticleSystem dust;
     [SerializeField] private ParticleSystem chips;
 
     [Tooltip("It starts when the player's head is in here (local). Ends short of the stones: nobody leaning in gets hit.")]
     [SerializeField] private Bounds near = new Bounds(new Vector3(0f, 1.3f, 7.2f), new Vector3(1.6f, 2.6f, 0.4f));
+
+    [Header("The way is clear when a box of this size passes through somewhere (local, m)")]
+    [SerializeField] private Vector3 gapFrom = new Vector3(0f, 1.15f, 7.35f);
+    [SerializeField] private Vector3 gapSize = new Vector3(0.42f, 1f, 0.05f);
+    [SerializeField] private float gapLength = 2.2f;
+    [Tooltip("It is tried this far to both sides of the middle.")]
+    [SerializeField] private float gapAside = 0.55f;
 
     [Header("Timing (s)")]
     [Tooltip("The way is open at least this long before the ceiling cracks.")]
@@ -60,6 +68,8 @@ public class CeilingCollapse : MonoBehaviour
     readonly List<LocomotionProvider> m_Stopped = new List<LocomotionProvider>();
 
     public bool HasFallen { get; private set; }
+    /// <summary>The player has cleared a way through.</summary>
+    public bool IsCleared { get; private set; }
     /// <summary>Raised when the stones lie still and can be lifted.</summary>
     public event System.Action Fallen;
 
@@ -183,10 +193,28 @@ public class CeilingCollapse : MonoBehaviour
             body.isKinematic = false;
             piece.block.CanLift = true;
         }
-        keepOut.enabled = false;
         LetWalk();
         HasFallen = true;
         Fallen?.Invoke();
+
+        var wait = new WaitForSeconds(0.2f);
+        while (!WayIsClear())
+            yield return wait;
+        IsCleared = true;
+        keepOut.enabled = false;
+    }
+
+    /// <summary>Stones lying low do not count: the player steps over them. Layer 2 is the player and the barriers.</summary>
+    bool WayIsClear()
+    {
+        for (int i = 0; i <= 10; i++)
+        {
+            var from = gapFrom + Vector3.right * Mathf.Lerp(-gapAside, gapAside, i / 10f);
+            if (!Physics.BoxCast(transform.TransformPoint(from), gapSize * 0.5f, transform.forward, transform.rotation,
+                    gapLength, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                return true;
+        }
+        return false;
     }
 
     float FallSeconds(int i) => Mathf.Sqrt(2f * pieces[i].height / Gravity);

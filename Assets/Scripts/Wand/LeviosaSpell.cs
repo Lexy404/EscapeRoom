@@ -94,7 +94,9 @@ public class LeviosaSpell : Spell
         m_Stuck = 0f;
         m_LiftTime = Time.time;
         m_HintShown = false;
-        m_UpAxis = Quaternion.Inverse(item.Body.rotation) * NearestAxis(item.Body.rotation);
+        m_UpAxis = item.Flat
+            ? ((item.Body.rotation * Vector3.up).y < 0f ? Vector3.down : Vector3.up)
+            : Quaternion.Inverse(item.Body.rotation) * NearestAxis(item.Body.rotation);
         item.SetGlowColor(glow);
         item.Highlight = 1f;
         item.SetCarried(true, m_Player);
