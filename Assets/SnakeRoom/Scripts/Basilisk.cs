@@ -36,6 +36,20 @@ public class Basilisk : MonoBehaviour
     [Tooltip("Everything that should turn grey when the snake turns to stone.")]
     public Renderer[] bodyRenderers;
 
+    [Header("Stage 5a - smooth procedural body, head and tail")]
+    [Tooltip("On: the smooth procedural body, head and tail are drawn. Off: the old spheres come back (the movement and the rules are the same either way).")]
+    public bool useProceduralBody = true;
+    [Tooltip("The smooth skin of the body (made by SnakeRoom > Upgrade Room (Stage 5a)).")]
+    public SnakeSkin bodySkin;
+    [Tooltip("The old head sphere and chain of spheres. They are hidden while the procedural body is on (they still move, so nothing else changes).")]
+    public Renderer[] legacyRenderers;
+    [Tooltip("What only exists for the procedural body (body skin, skull, jaw, tongue, pupils). Hidden when 'Use Procedural Body' is off.")]
+    public Renderer[] proceduralRenderers;
+    [Tooltip("Moves the jaw and the tongue.")]
+    public SnakeHeadAnimator headAnimator;
+    [Tooltip("The new snout reaches this far (metres) beyond the old head sphere, so the head stays this much further from the player's face than before.")]
+    public float snoutExtra = 0.46f;
+
     [Header("Links")]
     public FireBowl fireBowl;
     public ShieldTarget shield;
@@ -258,6 +272,12 @@ public class Basilisk : MonoBehaviour
     const float ReturnBeamLength = 6f;       // metres per second: no sudden jumps of the head
 
     bool m_Awake, m_Stone, m_Staring, m_Retreating;
+    // stage 5b: after the head has gone back into the hole, the body is first pulled all the way in, and only then does the hatch close
+    bool m_Tuck;
+    float m_TuckTimer;
+    bool m_BodyShown = true;
+    const float TuckSpeed = 7f;              // metres per second at which a part of the body that is still in the room slides into the hole
+    const float TuckMaxSeconds = 2.5f;       // safety: the hatch closes after this even if something is still not in
     bool m_WasLocked, m_AimInit, m_AimMoved;
     Vector3 m_FreeDir, m_OutDir, m_AimStartDir;
     float m_Exposure, m_ReflectTimer, m_PhaseTimer, m_SweepTime, m_StareRelease, m_RevealUntil;
@@ -434,7 +454,38 @@ public class Basilisk : MonoBehaviour
             m_BaseColors[i] = m_Materials[i].HasProperty("_BaseColor") ? m_Materials[i].GetColor("_BaseColor") : Color.white;
             m_SelfColors[i] = m_Materials[i].HasProperty("_SelfLight") ? m_Materials[i].GetColor("_SelfLight") : Color.black;
         }
+        ApplyBodyMode();
     }
+
+    // Stage 5a: the procedural body replaces the old spheres on screen (the spheres keep moving, so the rules do not change).
+    bool ProceduralBodyOn => useProceduralBody && bodySkin != null;
+
+    float SnoutExtra => (ProceduralBodyOn && headAnimator != null) ? snoutExtra : 0f;
+
+    void ApplyBodyMode()
+    {
+        bool on = ProceduralBodyOn;
+        if (legacyRenderers != null)
+            foreach (var r in legacyRenderers)
+                if (r != null)
+                    r.enabled = !on;
+        if (proceduralRenderers != null)
+            foreach (var r in proceduralRenderers)
+                if (r != null)
+                    r.enabled = on;
+    }
+
+    void Hiss(float seconds)
+    {
+        if (headAnimator != null)
+            headAnimator.Hiss(seconds);
+    }
+
+    /// <summary>0..1: how far the head has come down towards the player (the threatening approach).</summary>
+    public float LoomAmount => m_Loom;
+
+    /// <summary>The head is out of its hole (not hidden or waiting behind the hatch).</summary>
+    public bool HeadOut => m_Phase != 3 && m_Phase != 4;
 
     // The real eyes get their own material copy and glow less; the reflections use EyeFullColor, so the puddle shows them fully.
     void SetUpEyes()
@@ -515,6 +566,7 @@ public class Basilisk : MonoBehaviour
         m_MoveSec = moveSeconds;
         m_Staring = false;
         m_Retreating = false;
+        m_Tuck = false;
         m_Arm = 0f;
         m_Gaze = 0f;
         m_SpawnGraceUntil = Time.time + Mathf.Max(0f, spawnGraceSeconds);
@@ -527,6 +579,7 @@ public class Basilisk : MonoBehaviour
         ResetVerticalStats();
         StartAppearance(0, true);            // the first appearance is a plain one, from the first hole (its hatch opens first)
         SnakeRoomSound.Play(head.position, 1f);
+        Hiss(1.2f);
     }
 
     /// <summary>Back to the start of the room: asleep, hidden, not stone.</summary>
@@ -536,6 +589,7 @@ public class Basilisk : MonoBehaviour
         m_Stone = false;
         m_Staring = false;
         m_Retreating = false;
+        m_Tuck = false;
         m_Exposure = 0f;
         m_ReflectTimer = 0f;
         m_WasLocked = false;
@@ -710,6 +764,7 @@ public class Basilisk : MonoBehaviour
                 m_Staring = true;
                 m_StarePoint = m_AimPoint;
                 SnakeRoomSound.Play(head.position, 0.9f);    // "I see you"
+                Hiss(1.0f);
             }
             m_StareRelease = stareHoldSeconds;
         }
@@ -789,6 +844,15 @@ public class Basilisk : MonoBehaviour
             float along = Vector3.Dot(p - m_Mouth, m_Axis);
             if (along < 0f)
                 p = m_Mouth + m_Axis * along;
+            bool tucking = m_Tuck && m_Phase == 2;
+            if (m_Phase >= 3 || tucking)
+            {
+                // stage 5b: waiting behind the hatch the body lies straight behind the head, inside the hole (as it does when the head comes
+                // out); right after a retreat the parts that are still in the room slide there first (see the Tuck in phase 2)
+                Vector3 inside = HidePosition(m_Slot) - m_Axis * (segmentSpacing * (i + 1));
+                p = m_Phase >= 3 ? inside : Vector3.MoveTowards(p, inside, TuckSpeed * Time.deltaTime);
+                along = Vector3.Dot(p - m_Mouth, m_Axis);
+            }
             m_Raw[i] = p;
 
             // the wriggle: only what is drawn is moved, the real chain stays smooth
@@ -801,6 +865,37 @@ public class Basilisk : MonoBehaviour
             previousDirection = toFront;
             previous = p;
         }
+        if (ProceduralBodyOn)
+        {
+            // stage 5b: while the snake waits behind a closed hatch its skin is not drawn at all (so nothing of it can show in the wall,
+            // the ceiling, the floor or the reflections); it is drawn again when the hatch starts to open
+            bool shown = m_Phase != 3;
+            if (shown != m_BodyShown)
+            {
+                m_BodyShown = shown;
+                bodySkin.SetVisible(shown);
+            }
+            if (shown)
+                bodySkin.Rebuild();              // stage 5a: the smooth skin follows the chain (after it has moved)
+        }
+    }
+
+    /// <summary>
+    /// Stage 5b: is any part of the snake (the head, or the body with its width) still in the room, or sticking out through the surface of
+    /// the wall / ceiling / floor of the hole it is going into? Measured along the hole's axis from the opening ("the mouth").
+    /// </summary>
+    bool BodyStillShows()
+    {
+        const float margin = 0.12f;
+        if (head == null || segments == null)
+            return false;
+        float bodyRadius = bodySkin != null ? Mathf.Max(bodySkin.bulkRadius, bodySkin.neckRadius) : 0.6f;
+        if (Vector3.Dot(head.position - m_Mouth, m_Axis) + headRadius * 1.6f > -margin)
+            return true;
+        for (int i = 0; i < segments.Length; i++)
+            if (segments[i] != null && Vector3.Dot(segments[i].position - m_Mouth, m_Axis) + bodyRadius > -margin)
+                return true;
+        return false;
     }
 
     // ---------------------------------------------------------------- the sweep
@@ -1510,7 +1605,7 @@ public class Basilisk : MonoBehaviour
     // How close the head may come to the player's head (metres): normally Approach Distance, in a close approach about 1.4-1.5.
     float MinApproach()
     {
-        return m_CloseNow ? Mathf.Max(m_CloseDistance, personalSpace + 0.15f) : Mathf.Max(approachDistance, personalSpace + 0.5f);
+        return (m_CloseNow ? Mathf.Max(m_CloseDistance, personalSpace + 0.15f) : Mathf.Max(approachDistance, personalSpace + 0.5f)) + SnoutExtra;
     }
 
     bool ReachOk(Vector3 p)
@@ -1595,7 +1690,10 @@ public class Basilisk : MonoBehaviour
             }
             m_NextLunge = Time.time + next;
             if (m_ReachTarget > Mathf.Max(previousTarget, m_Reach) + 0.8f && m_ReachLimit > 0.8f)
+            {
                 SnakeRoomSound.Play(head.position, 0.8f);     // a hiss as it stretches out
+                Hiss(0.9f);
+            }
         }
         float target = Mathf.Min(m_ReachTarget, m_ReachLimit);
         float speed = target > m_Reach ? (m_Appearance == Appearance.Lunge ? strikeSpeed : (m_CloseNow ? lungeSpeed * 0.7f : lungeSpeed)) : pullBackSpeed;
@@ -1614,7 +1712,7 @@ public class Basilisk : MonoBehaviour
         point = from;
         Vector3 d = player - from;
         float distance = d.magnitude;
-        float stop = Mathf.Max(m_LoomDistance, personalSpace + 0.35f);
+        float stop = Mathf.Max(m_LoomDistance, personalSpace + 0.35f) + SnoutExtra;
         if (distance <= stop + 0.05f)
             return false;
         point = player - d / distance * stop;
@@ -1645,6 +1743,7 @@ public class Basilisk : MonoBehaviour
                 m_LoomUntil = Time.time + Random.Range(Mathf.Min(loomSeconds.x, loomSeconds.y), Mathf.Max(loomSeconds.x, loomSeconds.y));
                 m_NextLoomCheck = Time.time + 0.2f;
                 SnakeRoomSound.Play(head.position, 0.85f);        // a threatening hiss as it lowers its head
+                Hiss(1.5f);
             }
             else
             {
@@ -1774,6 +1873,17 @@ public class Basilisk : MonoBehaviour
                 MoveHead(Vector3.Lerp(ReachPosition(m_Reach), hide, Mathf.SmoothStep(0f, 1f, t)), dt);
                 if (t >= 1f)
                 {
+                    // stage 5b: the head is back, but the body may still be sliding in (a part of it can still be in the room, or its width
+                    // can still show through the wall's surface). The hatch stays open until all of it is inside, then it closes.
+                    if (!m_Tuck)
+                    {
+                        m_Tuck = true;
+                        m_TuckTimer = 0f;
+                    }
+                    m_TuckTimer += dt;
+                    if (BodyStillShows() && m_TuckTimer < TuckMaxSeconds)
+                        break;
+                    m_Tuck = false;
                     // completely back in: the hatch closes behind it
                     var hatch = HatchOf(m_Slot);
                     if (hatch != null)
@@ -2327,8 +2437,19 @@ public class Basilisk : MonoBehaviour
                 m_Materials[i].SetColor("_BaseColor", Color.Lerp(m_BaseColors[i], StoneColor, local));
             if (m_Materials[i].HasProperty("_SelfLight"))
                 m_Materials[i].SetColor("_SelfLight", Color.Lerp(m_SelfColors[i], Color.black, local));
+            if (m_Materials[i].HasProperty(StoneAmountId))
+            {
+                // stage 5a: the snake's skin shader does the spreading itself (per point of the body): colour and shine fade to stone
+                m_Materials[i].SetFloat(StoneAmountId, amount);
+                m_Materials[i].SetFloat(StoneSpreadId, spread);
+                m_Materials[i].SetFloat(StoneFloorId, floor);
+            }
         }
     }
+
+    static readonly int StoneAmountId = Shader.PropertyToID("_StoneAmount");
+    static readonly int StoneSpreadId = Shader.PropertyToID("_StoneSpread");
+    static readonly int StoneFloorId = Shader.PropertyToID("_StoneFloor");
 
     void BecomeStone()
     {

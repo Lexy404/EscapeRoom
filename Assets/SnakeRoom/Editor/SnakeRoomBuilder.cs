@@ -247,6 +247,9 @@ public static class SnakeRoomBuilder
         // ---------- stage 4e: stone covers (hatches) on the holes, and more holes (13 in the walls, 3 in the ceiling, 2 in the floor)
         SnakeRoomUpgradeStage4e.Setup(root.gameObject, null, "Build", false);
 
+        // ---------- stage 5a: the smooth procedural body, tail and head (needs the Stage 5a shader; skipped with a note if it is missing)
+        SnakeRoomUpgradeStage5a.Setup(root.gameObject, null, "Build", false);
+
         // ---------- save as a prefab and finish
         PrefabUtility.SaveAsPrefabAssetAndConnect(root.gameObject, Folder + "/SnakeRoom.prefab", InteractionMode.AutomatedAction);
         AssetDatabase.SaveAssets();

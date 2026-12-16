@@ -67,6 +67,10 @@ public class TailPass : MonoBehaviour
     [Tooltip("In atmosphere mode, parts of the tail stay at least this far (metres, flat) from the player's head, beyond their own skin.")]
     public float visualClearance = 0.6f;
 
+    [Header("Stage 5a - smooth procedural tail")]
+    [Tooltip("The smooth skin of the tail (made by SnakeRoom > Upgrade Room (Stage 5a)). While it is shown, the old round parts are hidden (they still move, so nothing else changes).")]
+    public SnakeSkin skin;
+
     static readonly HashSet<Collider> s_Colliders = new HashSet<Collider>();
 
     // With "Enter Play Mode without domain reload" the static set would keep colliders of the last play.
@@ -89,6 +93,49 @@ public class TailPass : MonoBehaviour
     bool m_Warned, m_HintPending;
 
     public bool IsPlaying { get { return m_Playing; } }
+
+    /// <summary>The tail's round parts (positions) and their radii: the procedural skin is drawn through them.</summary>
+    public Transform[] Parts { get { return m_Parts; } }
+
+    int m_EffectiveParts;
+
+    /// <summary>
+    /// Stage 5b: how many round parts the tail really has. It is at least "Part Count", and long enough that the body always fills the way
+    /// from one hole to the other: while the tip is still inside the room the other end is still behind the wall, so you never see a short
+    /// worm with two rounded ends in the middle of the room. Worked out from the route (so it follows it if someone moves the route).
+    /// </summary>
+    public int EffectivePartCount
+    {
+        get
+        {
+            if (m_EffectiveParts == 0)
+                m_EffectiveParts = ComputeEffectivePartCount();
+            return m_EffectiveParts;
+        }
+    }
+
+    int ComputeEffectivePartCount()
+    {
+        int wanted = Mathf.Max(4, partCount);
+        if (route == null || route.Length < 4)
+            return wanted;
+        // length of the route between the two holes (the second and the second-to-last point), straight lines between the points
+        // plus 5% for the bends (the curve is a little longer than the straight lines)
+        float inside = 0f;
+        for (int i = 1; i < route.Length - 2; i++)
+            inside += Vector3.Distance(route[i], route[i + 1]);
+        inside *= 1.05f;
+        float needed = inside + 2.0f;                       // plus the thick end's own width and a margin behind the wall
+        int byLength = Mathf.CeilToInt(needed / Mathf.Max(0.1f, partSpacing)) + 1;
+        return Mathf.Max(wanted, byLength);
+    }
+    public float[] Radii { get { return m_Radius; } }
+
+    // The procedural skin is used unless the Basilisk's "Use Procedural Body" is off.
+    bool SkinOn
+    {
+        get { return skin != null && (m_Room == null || m_Room.basilisk == null || m_Room.basilisk.useProceduralBody); }
+    }
 
     /// <summary>The player is being warned (the tail has been pressing against them). Other messages of the room wait while this is true.</summary>
     public bool WarningActive { get { return m_Warned; } }
@@ -225,6 +272,8 @@ public class TailPass : MonoBehaviour
         BuildParts();
         if (tail != null)
             tail.gameObject.SetActive(false);
+        if (skin != null)
+            skin.SetVisible(false);
     }
 
     void OnDestroy()
@@ -257,7 +306,7 @@ public class TailPass : MonoBehaviour
             enabled = false;
             return;
         }
-        int wanted = Mathf.Max(4, partCount);
+        int wanted = EffectivePartCount;
         GameObject template = list[0].gameObject;
         while (list.Count < wanted)
         {
@@ -275,7 +324,9 @@ public class TailPass : MonoBehaviour
         m_Next = new Vector3[wanted];
         for (int i = 0; i < wanted; i++)
         {
-            float u = i / (wanted - 1f);
+            // stage 5b: the thin tip thickens over the first "Part Count" parts only (as before); the extra parts that make the tail
+            // long enough to fill the room from hole to hole all have the full body width
+            float u = Mathf.Min(1f, i / (Mathf.Max(4, partCount) - 1f));
             float size = Mathf.Lerp(tipSize, bodySize, Mathf.Pow(u, 0.7f));
             Transform part = list[i];
             part.gameObject.SetActive(true);
@@ -285,6 +336,7 @@ public class TailPass : MonoBehaviour
             var r = part.GetComponent<Renderer>();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
+            r.enabled = !SkinOn;                          // stage 5a: the smooth skin is drawn instead of the round parts
             m_Renderers[i] = r;
             var c = part.GetComponent<SphereCollider>();
             if (c == null)
@@ -463,9 +515,22 @@ public class TailPass : MonoBehaviour
         tail.gameObject.SetActive(true);
         Place(m_S, m_Wave, m_Cur);
         Apply(m_Cur);
+        if (skin != null)
+        {
+            skin.SetVisible(SkinOn);
+            if (SkinOn)
+                skin.Rebuild();
+        }
         UpdateHatches();
         SnakeRoomSound.Play(m_Samples[Mathf.Min(m_Samples.Length - 1, 12)], 0.8f);
         return true;
+    }
+
+    // Stage 5a: the smooth skin follows the parts (after they have moved this frame).
+    void LateUpdate()
+    {
+        if (m_Playing && skin != null && SkinOn)
+            skin.Rebuild();
     }
 
     void Update()
@@ -513,7 +578,9 @@ public class TailPass : MonoBehaviour
         UpdateContact(pressing || PlayerTouching(m_Cur), dt);
 
         UpdateHatches();
-        bool leftForwards = m_Dir > 0f && m_S - (m_Parts.Length - 1) * partSpacing >= m_Length + 1f;
+        // (stage 5b: it is over when the last part is a couple of metres inside the exit hole, behind the wall; the rest of the route is outside)
+        float lastPart = m_S - (m_Parts.Length - 1) * partSpacing;
+        bool leftForwards = m_Dir > 0f && (lastPart >= m_Length + 1f || lastPart >= m_EndS + 2.2f);
         bool leftBackwards = m_Dir < 0f && m_S <= -0.5f;
         if (leftForwards || leftBackwards)
             End();
@@ -672,6 +739,8 @@ public class TailPass : MonoBehaviour
         m_StartHatch = m_EndHatch = null;
         if (tail != null)
             tail.gameObject.SetActive(false);
+        if (skin != null)
+            skin.SetVisible(false);
     }
 
     public void Stop()
