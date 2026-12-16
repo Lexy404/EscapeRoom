@@ -24,8 +24,8 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
+        m_Texture: {fileID: 2800000, guid: a52f3fc1221854b9ca560a070e14ee01, type: 3}
+        m_Scale: {x: 6, y: 6}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
@@ -34,8 +34,8 @@ Material:
     - _FadeDuration: 2.5
     - _Lit: 1
     m_Colors:
-    - _BaseColor: {r: 0.15, g: 0.14, b: 0.16, a: 1}
+    - _BaseColor: {r: 0.42, g: 0.5, b: 0.5, a: 1}
     - _FadeDistance: {r: 1000, g: 1001, b: 0, a: 0}
-    - _SelfLight: {r: 0.02, g: 0.02, b: 0.025, a: 1}
+    - _SelfLight: {r: 0.03, g: 0.045, b: 0.045, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

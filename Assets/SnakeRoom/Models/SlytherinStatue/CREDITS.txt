@@ -1,0 +1,2 @@
+Slytherin statue ("The Stone Oracle"): 3D model generated with Meshy AI (https://www.meshy.ai), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Used in the Basilisk's Lair room. The original FBX and textures are unchanged; the room uses a carved copy of the mesh (Assets/SnakeRoom/Generated/Stage6).
