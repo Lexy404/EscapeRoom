@@ -5,8 +5,12 @@ using UnityEngine;
 /// The broken bridge over the pit: its piers still stand, and the pieces of the ceiling that came down in the passage
 /// (<see cref="CeilingCollapse"/>) fit on them. The player carries a piece with Wingardium Leviosa; its outline glimmers
 /// over the nearest free place, and close to it the piece slips out of the spell, settles on the piers and stays there.
-/// Any piece fits any place, in any order. Every place that is still empty has a barrier that holds the player, so the
-/// bridge can be walked as far as it is built. No piece is ever lost: one let go of over the pit lands at its near edge.
+/// Any piece fits any place, but four of them bear the symbols of room 1 in invisible ink (<see cref="HiddenRune"/>) and
+/// belong on the bridge in the order of room 1, counted from the near edge. Nothing tells a wrong piece until the player
+/// steps on it: it throws them back, and all the pieces come flying after them, to where they lay when the player first
+/// walked into the hall. The piece without a symbol does not bear the step at all: first it bursts under the player and
+/// its shards fall into the pit, and it is gone for good. Every empty place has a barrier that holds the player. No piece is ever lost: one let go of
+/// over the pit lands at its near edge.
 /// </summary>
 public class StoneBridge : MonoBehaviour
 {
@@ -28,8 +32,18 @@ public class StoneBridge : MonoBehaviour
         public Levitatable stone;
         [Tooltip("The edge of this slab, shown where it would go.")]
         public Mesh outline;
+        [Tooltip("The symbol on it; none = it belongs nowhere.")]
+        public HiddenRune rune;
+        [Tooltip("The place it belongs in (0 = the nearest one, -1 = nowhere).")]
+        public int belongs = -1;
+        [Tooltip("What it bursts into when stepped on (switched off, at the same place); none = it stays whole.")]
+        public GameObject shards;
         [System.NonSerialized] public bool busy;      // settling or on its way back
         [System.NonSerialized] public Vector3 landing; // where it is going back to (local)
+        // Where it lay when the player first walked into the hall (local).
+        [System.NonSerialized] public Vector3 home;
+        [System.NonSerialized] public Quaternion homeTurn;
+        [System.NonSerialized] public bool hasHome, homeKept;
     }
 
     [SerializeField] private Place[] places;
@@ -55,6 +69,31 @@ public class StoneBridge : MonoBehaviour
     [SerializeField] private float glideSeconds = 0.55f;
     [SerializeField] private float dropSeconds = 0.16f;
 
+    [Header("A step on a wrong piece")]
+    [Tooltip("The player has entered the hall once their head is beyond this z (local).")]
+    [SerializeField] private float hallZ = 9.3f;
+    [Tooltip("Half the width and length of the part of a piece that counts as stepped on (m).")]
+    [SerializeField] private Vector2 stepSize = new Vector2(0.65f, 0.45f);
+    [SerializeField] private float stepSeconds = 0.12f;
+    [Tooltip("Where the player may land: x = half the width, y..z = along the hall (local).")]
+    [SerializeField] private Vector3 landingArea = new Vector3(2.2f, 9.9f, 11.4f);
+    [SerializeField] private float throwSeconds = 0.8f;
+    [SerializeField] private float throwHeight = 0.55f;
+    [Tooltip("The pieces set off this long after the player, one after another, and fly this long (s).")]
+    [SerializeField] private float followDelay = 0.3f;
+    [SerializeField] private float followStagger = 0.13f;
+    [SerializeField] private float followSeconds = 0.75f;
+    [SerializeField] private ParticleSystem dust;
+    [Tooltip("A piece that bursts: it trembles this long, then the player sees the shards fly for this long before the throw (s).")]
+    [SerializeField] private float trembleSeconds = 0.3f;
+    [SerializeField] private float burstSeconds = 0.85f;
+    [Tooltip("How fast the shards fly apart, and up (m/s).")]
+    [SerializeField] private Vector2 burstSpeed = new Vector2(1.9f, 2.6f);
+    [Tooltip("After this many throws the player gets an idea. Empty = never.")]
+    [SerializeField] private int hintAfter = 3;
+    [TextArea(2, 4)]
+    [SerializeField] private string hint = "הגשר שוב זרק אותי! אולי האבנים מסתירות משהו שרק לומוס יגלה.";
+
     [Header("The pit swallows nothing (local, m)")]
     [Tooltip("A slab let go of between these z goes back to the near edge; before the bridge is whole also beyond them.")]
     [SerializeField] private Vector2 pit = new Vector2(12.2f, 17.8f);
@@ -69,18 +108,24 @@ public class StoneBridge : MonoBehaviour
     static readonly int s_Color = Shader.PropertyToID("_Color");
 
     AudioSource m_Audio;
-    AudioClip m_Thud, m_Clunk;
+    AudioClip m_Thud, m_Clunk, m_Crack, m_Burst, m_Solved;
     MaterialPropertyBlock m_Block;
     MeshFilter m_OutlineMesh;
     Place m_Shown;
     Slab m_ShownSlab;
-    float m_Glow;
+    float m_Glow, m_Stepped;
+    int m_Moving; // pieces settling or on their way back
+    bool m_Entered, m_Throwing;
 
     /// <summary>How many slabs lie in their places.</summary>
     public int Placed { get; private set; }
-    public bool IsComplete => Placed == places.Length;
+    /// <summary>Every piece lies where it belongs.</summary>
+    public bool IsSolved { get; private set; }
+    /// <summary>How many times the bridge has thrown the player back.</summary>
+    public int Thrown { get; private set; }
     /// <summary>Raised each time a slab has settled.</summary>
     public event System.Action SlabPlaced;
+    public event System.Action Solved;
 
     void Awake()
     {
@@ -94,6 +139,9 @@ public class StoneBridge : MonoBehaviour
         m_Audio.maxDistance = 20f;
         m_Thud = DungeonSounds.Thud(false, 21);
         m_Clunk = DungeonSounds.Clunk(22);
+        m_Crack = DungeonSounds.StoneCrack(23);
+        m_Burst = DungeonSounds.Collapse(1.1f, 24);
+        m_Solved = DungeonSounds.Solved();
         m_Block = new MaterialPropertyBlock();
         m_OutlineMesh = outline.GetComponent<MeshFilter>();
         outline.enabled = false;
@@ -103,6 +151,17 @@ public class StoneBridge : MonoBehaviour
 
     void Update()
     {
+        if (m_Throwing)
+        {
+            ShowOutline(null, null, 0f);
+            return;
+        }
+        RememberHomes();
+        if (SteppedOnWrong(out var trap))
+        {
+            StartCoroutine(ThrowBack(trap));
+            return;
+        }
         Place wanted = null;
         Slab carried = null;
         float brightness = 0f;
@@ -140,7 +199,7 @@ public class StoneBridge : MonoBehaviour
     bool IsLost(Levitatable stone)
     {
         var at = transform.InverseTransformPoint(stone.Body.worldCenterOfMass);
-        return at.y < -1f || at.z > pit.x && (at.z < pit.y || !IsComplete);
+        return at.y < -1f || at.z > pit.x && (at.z < pit.y || !IsSolved);
     }
 
     Place NearestFree(Levitatable slab, out float distance, out float height)
@@ -199,6 +258,7 @@ public class StoneBridge : MonoBehaviour
     IEnumerator Settle(Slab slab, Place place)
     {
         place.slab = slab;
+        m_Moving++;
         yield return Take(slab);
 
         var stone = slab.stone.transform;
@@ -229,13 +289,286 @@ public class StoneBridge : MonoBehaviour
         place.deck.enabled = true;
         place.barrier.enabled = false;
         Placed++;
+        m_Moving--;
         SlabPlaced?.Invoke();
+        for (int i = 0; i < places.Length; i++)
+            if (places[i].slab == null || places[i].slab.belongs != i)
+                yield break; // and not a sign that something is wrong
+        IsSolved = true;
+        m_Audio.PlayOneShot(m_Solved, 0.8f);
+        foreach (var other in slabs)
+            if (other.rune != null)
+                other.rune.Flare();
+        Solved?.Invoke();
+    }
+
+    // ---------------------------------------------------------------- a step on a wrong piece
+
+    Vector3 Head => Camera.main != null ? transform.InverseTransformPoint(Camera.main.transform.position) : Vector3.one * -99f;
+
+    /// <summary>Where each piece lies when the player first walks in; one that is being carried then: where it is put down.</summary>
+    void RememberHomes()
+    {
+        if (!m_Entered && Head.z > hallZ && System.Array.Exists(slabs, s => s.hasHome))
+            m_Entered = true;
+        foreach (var slab in slabs)
+        {
+            var stone = slab.stone;
+            if (slab.homeKept || slab.busy || !stone.isActiveAndEnabled || !stone.CanLift || stone.IsCarried
+                || stone.Body.linearVelocity.sqrMagnitude > 0.0025f || stone.Body.angularVelocity.sqrMagnitude > 0.01f)
+                continue;
+            slab.home = transform.InverseTransformPoint(stone.transform.position);
+            slab.homeTurn = Quaternion.Inverse(transform.rotation) * stone.transform.rotation;
+            slab.hasHome = true;
+            slab.homeKept = m_Entered;
+        }
+    }
+
+    bool SteppedOnWrong(out Place trap)
+    {
+        trap = null;
+        var head = Head;
+        if (!IsSolved && m_Moving == 0)
+            for (int i = 0; i < places.Length; i++)
+            {
+                var at = transform.InverseTransformPoint(places[i].deck.bounds.center);
+                if (places[i].slab != null && places[i].slab.belongs != i && Mathf.Abs(head.x - at.x) < stepSize.x
+                    && Mathf.Abs(head.z - at.z) < stepSize.y && head.y > 0.3f)
+                    trap = places[i];
+            }
+        m_Stepped = trap != null ? m_Stepped + Time.deltaTime : 0f;
+        return m_Stepped >= stepSeconds;
+    }
+
+    IEnumerator ThrowBack(Place trap)
+    {
+        m_Throwing = true;
+        m_Stepped = 0f;
+        Thrown++;
+        var first = trap.slab;
+        if (first.shards != null)
+            yield return Burst(first);
+        foreach (var slab in slabs)
+            slab.stone.CanLift = false; // the one hanging on the wand falls out of the spell
+        var fliers = new System.Collections.Generic.List<Slab>();
+        if (first.stone.isActiveAndEnabled)
+            fliers.Add(first); // the one that threw them comes first
+        foreach (var slab in slabs)
+            if (slab != first && slab.hasHome && slab.stone.isActiveAndEnabled)
+                fliers.Add(slab);
+        // One that never lay down in the hall goes back to its old place in the pile, on top of what lies there now.
+        foreach (var slab in fliers)
+            for (int up = 0; !slab.homeKept && up < 4; up++)
+                if (fliers.Exists(o => o != slab && (o.home - slab.home).magnitude < 0.45f))
+                    slab.home += Vector3.up * 0.25f;
+        var from = new Vector3[fliers.Count];
+        var turned = new Quaternion[fliers.Count];
+        for (int i = 0; i < fliers.Count; i++)
+        {
+            from[i] = transform.InverseTransformPoint(fliers[i].stone.transform.position);
+            turned[i] = Quaternion.Inverse(transform.rotation) * fliers[i].stone.transform.rotation;
+        }
+
+        m_Audio.transform.position = trap.point.position;
+        m_Audio.PlayOneShot(m_Crack, 1f);
+        m_Audio.PlayOneShot(m_Thud, 1f);
+        Puff(trap.point.position, 6);
+        if (Wand.Instance != null)
+            Wand.Instance.Haptic(1f, 0.35f);
+        bool landed = false;
+        StartCoroutine(Fling(FindFooting(fliers, from), () => landed = true));
+
+        float end = followDelay + followStagger * (fliers.Count - 1) + followSeconds;
+        var arrived = new bool[fliers.Count];
+        for (float t = 0f; t < end || !landed; t += Time.deltaTime)
+        {
+            for (int i = 0; i < fliers.Count; i++)
+            {
+                var stone = fliers[i].stone;
+                if (stone.IsCarried || arrived[i])
+                    continue; // the spell lets go of it within a frame
+                if (!fliers[i].busy || stone.Body.detectCollisions)
+                    Seize(fliers[i]);
+                float k = Mathf.Clamp01((t - followDelay - i * followStagger) / followSeconds);
+                // The one that threw them jerks up first and hangs there for a moment.
+                float jerk = fliers[i] == first ? 0.3f * Mathf.Clamp01(t / 0.1f) : 0f;
+                var start = from[i] + Vector3.up * jerk;
+                var tumble = Quaternion.AngleAxis(360f * k, new Vector3(1f, 0.3f * (i % 3 - 1), 0f).normalized);
+                stone.transform.SetPositionAndRotation(transform.TransformPoint(Path(start, fliers[i].home, k * (0.55f + 0.45f * k))),
+                    transform.rotation * tumble * Quaternion.Slerp(turned[i], fliers[i].homeTurn, k));
+                if (k < 1f)
+                    continue;
+                arrived[i] = true;
+                m_Audio.transform.position = stone.transform.position;
+                m_Audio.PlayOneShot(m_Thud, 1f);
+                Puff(stone.transform.position, 3);
+                if (Wand.Instance != null)
+                    Wand.Instance.Haptic(0.7f, 0.12f);
+            }
+            yield return null;
+        }
+
+        // The player is off the bridge: it is as empty as at the start.
+        foreach (var place in places)
+        {
+            place.slab = null;
+            place.deck.enabled = false;
+            place.barrier.enabled = true;
+        }
+        Placed = 0;
+        Physics.SyncTransforms();
+        foreach (var slab in fliers)
+        {
+            var body = slab.stone.Body;
+            body.detectCollisions = true;
+            body.isKinematic = false;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+        }
+        foreach (var slab in slabs)
+        {
+            if (!slab.stone.isActiveAndEnabled)
+                continue; // it burst
+            slab.stone.CanLift = true;
+            slab.busy = false;
+        }
+        m_Throwing = false;
+        if (Thrown == hintAfter && GameHUD.Instance != null && !string.IsNullOrEmpty(hint))
+            GameHUD.Instance.ShowMessage(hint, 0f, GameHUD.MessageStyle.Thought);
+    }
+
+    /// <summary>It trembles, then flies apart under the player; the shards drop into the pit and are gone.</summary>
+    IEnumerator Burst(Slab slab)
+    {
+        var stone = slab.stone.transform;
+        var at = stone.position;
+        var turn = stone.rotation;
+        m_Audio.transform.position = at;
+        m_Audio.PlayOneShot(m_Crack, 1f);
+        Puff(at, 3);
+        for (float t = 0f; t < trembleSeconds; t += Time.deltaTime)
+        {
+            float k = t / trembleSeconds;
+            stone.SetPositionAndRotation(at + Random.insideUnitSphere * (0.012f * k) + Vector3.down * (0.03f * k),
+                Quaternion.Euler(Random.insideUnitSphere * (1.2f * k)) * turn);
+            if (Wand.Instance != null)
+                Wand.Instance.Haptic(0.2f + 0.4f * k, 0.05f);
+            yield return null;
+        }
+
+        var shards = slab.shards.transform;
+        shards.SetParent(transform, true);
+        shards.SetPositionAndRotation(stone.position, stone.rotation);
+        slab.busy = true;
+        slab.stone.gameObject.SetActive(false);
+        shards.gameObject.SetActive(true);
+        foreach (var shard in shards.GetComponentsInChildren<Rigidbody>())
+        {
+            var away = shard.worldCenterOfMass - at;
+            away.y = 0f;
+            // The outer ones fly out and up, those in the middle mostly drop.
+            float far = Mathf.Clamp01(away.magnitude / 0.5f);
+            shard.linearVelocity = away.normalized * (burstSpeed.x * Random.Range(0.5f, 1.2f) * far)
+                + Vector3.up * (burstSpeed.y * Random.Range(0.35f, 1f) * far);
+            shard.angularVelocity = Random.insideUnitSphere * 9f;
+        }
+        StartCoroutine(Sink(shards));
+        m_Audio.PlayOneShot(m_Burst, 1f);
+        m_Audio.PlayOneShot(m_Thud, 1f);
+        Puff(at, 8);
+        if (Wand.Instance != null)
+            Wand.Instance.Haptic(1f, 0.4f);
+        yield return new WaitForSeconds(burstSeconds);
+    }
+
+    /// <summary>Those caught on the piers slip off too, so none vanishes before the player's eyes.</summary>
+    static IEnumerator Sink(Transform shards)
+    {
+        yield return new WaitForSeconds(2f);
+        foreach (var shard in shards.GetComponentsInChildren<Rigidbody>())
+        {
+            shard.detectCollisions = false;
+            shard.WakeUp();
+        }
+        yield return new WaitForSeconds(2f);
+        Destroy(shards.gameObject);
+    }
+
+    IEnumerator Fling(Vector3 spot, System.Action done)
+    {
+        var sequence = FindAnyObjectByType<IntroSequence>();
+        if (sequence != null)
+            yield return sequence.Fling(transform.TransformPoint(spot), throwHeight, throwSeconds);
+        m_Audio.PlayOneShot(m_Thud, 0.7f);
+        done();
+    }
+
+    /// <summary>Out of the physics; it touches nothing on its way.</summary>
+    static void Seize(Slab slab)
+    {
+        slab.busy = true;
+        var body = slab.stone.Body;
+        if (!body.isKinematic)
+            body.linearVelocity = body.angularVelocity = Vector3.zero;
+        body.isKinematic = true;
+        body.interpolation = RigidbodyInterpolation.None;
+        body.detectCollisions = false;
+    }
+
+    /// <summary>High over the hall, then down; into the passage only through its opening.</summary>
+    Vector3 Path(Vector3 from, Vector3 to, float k)
+    {
+        float door = hallZ + 0.3f;
+        if (to.z > door || from.z < door)
+        {
+            float rise = Mathf.Min(3f, 1.1f * Vector3.Distance(from, to));
+            return Vector3.Lerp(from, to, k) + Vector3.up * (rise * 4f * k * (1f - k) * 0.8f);
+        }
+        const float split = 0.82f;
+        var gate = new Vector3(Mathf.Clamp(to.x, -0.2f, 0.2f), 1.35f, door);
+        if (k > split)
+            return Vector3.Lerp(gate, to, (k - split) / (1f - split));
+        k /= split;
+        return Vector3.Lerp(from, gate, k) + Vector3.up * (2.2f * 4f * k * (1f - k));
+    }
+
+    /// <summary>A spot on the near side where no piece lies or will lie and none flies through the player.</summary>
+    Vector3 FindFooting(System.Collections.Generic.List<Slab> fliers, Vector3[] from)
+    {
+        const float Clear = 1.15f, Tall = 2.5f; // metres from the middle of a piece; a piece higher than this passes overhead
+        var best = new Vector3(0f, 0f, landingArea.y);
+        float bestCost = float.MaxValue, x = Head.x;
+        for (int row = 0; row < 4; row++)
+            for (int i = 0; i <= 10; i++)
+            {
+                var spot = new Vector3(Mathf.Lerp(-landingArea.x, landingArea.x, i / 10f), 0f, Mathf.Lerp(landingArea.y, landingArea.z, row / 3f));
+                float cost = Mathf.Abs(spot.x - x) * 0.2f + Mathf.Abs(spot.z - 10.6f) * 0.3f;
+                for (int n = 0; n < fliers.Count; n++)
+                    for (int s = 0; s <= 20; s++)
+                    {
+                        var at = Path(from[n], fliers[n].home, s / 20f);
+                        float near = new Vector2(at.x - spot.x, at.z - spot.z).magnitude;
+                        if (at.y < Tall && near < Clear)
+                            cost += (Clear - near) * 10f;
+                    }
+                if (cost >= bestCost)
+                    continue;
+                bestCost = cost;
+                best = spot;
+            }
+        return best;
+    }
+
+    void Puff(Vector3 at, int count)
+    {
+        dust.transform.position = at;
+        dust.Emit(count);
     }
 
     /// <summary>Let go of over the pit: it swings back and drops at the near edge.</summary>
     IEnumerator Return(Slab slab)
     {
         slab.landing = FindLanding(slab);
+        m_Moving++;
         yield return Take(slab);
 
         var stone = slab.stone.transform;
@@ -264,6 +597,7 @@ public class StoneBridge : MonoBehaviour
         body.linearVelocity = Vector3.down * 0.5f;
         slab.stone.CanLift = true;
         slab.busy = false;
+        m_Moving--;
     }
 
     /// <summary>The spot nearest to where it is: on the bare floor if there is one, not on the player.</summary>

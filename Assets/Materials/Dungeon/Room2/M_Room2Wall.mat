@@ -46,7 +46,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Abyss: 5
+    - _Abyss: 6.5
     - _BumpScale: 0
     - _DstBlend: 0
     - _DungeonSpace: 1
@@ -75,6 +75,7 @@ Material:
     - _DirtColor: {r: 0.36, g: 0.28, b: 0.19, a: 1}
     - _DustColor: {r: 0.5, g: 0.4699999, b: 0.41999996, a: 1}
     - _MossDark: {r: 0.05, g: 0.07, b: 0.028, a: 1}
+    - _MossGlow: {r: 0.22, g: 0.8, b: 0.48, a: 1}
     - _MossLight: {r: 0.25, g: 0.29, b: 0.115, a: 1}
     - _SelfLight: {r: 0, g: 0, b: 0, a: 0}
     - _WearColor: {r: 0.35999998, g: 0.25999996, b: 0.16999996, a: 1}

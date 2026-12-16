@@ -45,6 +45,8 @@ public class FloatingCandles : MonoBehaviour
     [SerializeField] private float sideWallZ = 3f;
     [SerializeField] private float lightRange = 4.5f;
     [SerializeField] private float lightIntensity = 1.05f;
+    [Tooltip("The first line (the corridor) is this much brighter than the side passage.")]
+    [SerializeField] private float corridorBoost = 1.9f;
     [SerializeField] private Color lightColor = new Color(1f, 0.84f, 0.6f);
 
     [Header("Look")]
@@ -159,7 +161,7 @@ public class FloatingCandles : MonoBehaviour
         float flicker = 1f + 0.10f * (Mathf.PerlinNoise(m_Time * 2.6f, 0.4f) - 0.5f) + 0.05f * (Mathf.PerlinNoise(m_Time * 9f, 3.1f) - 0.5f);
         m_Wax.SetColor(s_SelfLight, waxGlow * level);
         RoomLighting.Set(transform.TransformPoint(lightFrom), transform.TransformPoint(lightTo), lightRange, lightColor,
-            lightIntensity * level * flicker);
+            lightIntensity * level * flicker, corridorBoost);
         RoomLighting.SetSidePassage(transform.TransformPoint(sideFrom), transform.TransformPoint(sideTo),
             new Plane(transform.forward, transform.TransformPoint(0f, 0f, sideWallZ)));
     }

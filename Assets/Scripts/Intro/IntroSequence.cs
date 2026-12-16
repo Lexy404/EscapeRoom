@@ -633,6 +633,44 @@ public class IntroSequence : MonoBehaviour
         RestoreBehaviours(onlyGravity: false);
     }
 
+    /// <summary>The player is thrown off their feet to another floor point, without turning; they cannot walk or use the
+    /// wand on the way. The view darkens a little in flight: easier on the stomach.</summary>
+    public IEnumerator Fling(Vector3 floor, float height, float seconds)
+    {
+        if (m_State != State.Done || xrOrigin == null)
+            yield break;
+        m_State = State.Falling;
+        if (!m_Held)
+            FreezePlayer();
+        m_Held = false;
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(false);
+        var origin = xrOrigin.Origin.transform;
+        var head = xrOrigin.Camera.transform.position;
+        var move = new Vector3(floor.x - head.x, floor.y - origin.position.y, floor.z - head.z);
+        var moved = Vector3.zero;
+        for (float t = 0f; t < 1f;)
+        {
+            t = Mathf.Min(1f, t + Time.deltaTime / Mathf.Max(0.01f, seconds));
+            float k = 1f - (1f - t) * (1f - t); // fast off the mark, slower at the end
+            var want = move * k + Vector3.up * (height * 4f * t * (1f - t));
+            origin.position += want - moved; // the head itself stays free
+            moved = want;
+            if (fadeGroup != null)
+                fadeGroup.alpha = 0.6f * Mathf.Sin(t * Mathf.PI);
+            yield return null;
+        }
+        if (fadeGroup != null)
+            fadeGroup.alpha = 0f;
+        Physics.SyncTransforms();
+        if (m_CharacterController != null)
+            m_CharacterController.enabled = true;
+        RestoreBehaviours(onlyGravity: false);
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(true);
+        m_State = State.Done;
+    }
+
     /// <summary>How the player is snatched away, in seconds (see <see cref="SendBack"/>).</summary>
     [System.Serializable]
     public struct Snatch

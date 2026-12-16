@@ -429,6 +429,36 @@ public static class DungeonSounds
         return FinishLoop("DungeonHum", data, 2, 0.8f);
     }
 
+    /// <summary>A torch burning (mono loop): a soft, breathing rush of air and small crackles.</summary>
+    public static AudioClip Fire(float seconds, int seed)
+    {
+        var rng = new System.Random(seed);
+        int n = (int)(seconds * LoopRate), cross = LoopRate / 2;
+        var raw = new float[n + cross];
+        float low = 0f, lower = 0f;
+        for (int i = 0; i < raw.Length; i++)
+        {
+            float t = 6.2832f * i / n; // whole swells per loop
+            low += ((float)rng.NextDouble() * 2f - 1f - low) * 0.09f;
+            lower += (low - lower) * 0.01f;
+            raw[i] = (low - lower) * (0.7f + 0.2f * Mathf.Sin(t * 5f) + 0.15f * Mathf.Sin(t * 13f + 1f));
+        }
+        var data = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float k = Mathf.Clamp01((float)i / cross) * Mathf.PI * 0.5f;
+            data[i] = i < cross ? raw[i] * Mathf.Sin(k) + raw[n + i] * Mathf.Cos(k) : raw[i];
+        }
+        for (int c = 0; c < seconds * 5f; c++)
+        {
+            int at = rng.Next(n);
+            float loud = 0.08f + 0.4f * Mathf.Pow((float)rng.NextDouble(), 4f), decay = 250f + 500f * (float)rng.NextDouble();
+            for (int i = 0; i < LoopRate / 40; i++)
+                data[(at + i) % n] += ((float)rng.NextDouble() * 2f - 1f) * loud * Mathf.Exp(-decay * i / LoopRate);
+        }
+        return FinishLoop("TorchFire", data, 1, 0.8f);
+    }
+
     /// <summary>Tension (loop, one heartbeat a second): two low notes that grate against each other, and a pulse under them.</summary>
     public static AudioClip Tension(int seconds, int seed)
     {

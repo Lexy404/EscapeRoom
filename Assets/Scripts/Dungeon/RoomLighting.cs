@@ -18,10 +18,19 @@ public static class RoomLighting
     static readonly int s_NextPlane = Shader.PropertyToID("_NextRoomPlane");
     static readonly int s_NextColor = Shader.PropertyToID("_NextRoomColor");
 
-    public static void Set(Vector3 from, Vector3 to, float range, Color color, float intensity)
+    static readonly int s_GlowMap = Shader.PropertyToID("_NextGlowMap");
+    static readonly int s_GlowBox = Shader.PropertyToID("_NextGlowBox");
+    static readonly int s_GlowLevel = Shader.PropertyToID("_NextGlowLevel");
+    static readonly int s_NextFold = Shader.PropertyToID("_NextRoomFold");
+    static readonly int s_TorchSide = Shader.PropertyToID("_NextTorchSide");
+    static readonly int s_TorchEnd = Shader.PropertyToID("_NextTorchEnd");
+    static readonly int s_TorchColor = Shader.PropertyToID("_NextTorchColor");
+
+    /// <param name="boost">How much brighter this line is than the side passage's.</param>
+    public static void Set(Vector3 from, Vector3 to, float range, Color color, float intensity, float boost = 1f)
     {
         Shader.SetGlobalVector(s_A, new Vector4(from.x, from.y, from.z, intensity > 0f ? range : 0f));
-        Shader.SetGlobalVector(s_B, to);
+        Shader.SetGlobalVector(s_B, new Vector4(to.x, to.y, to.z, boost));
         Shader.SetGlobalVector(s_Color, (Vector4)(color.linear * intensity));
     }
 
@@ -43,7 +52,31 @@ public static class RoomLighting
         Shader.SetGlobalVector(s_NextColor, (Vector4)(color.linear * intensity));
     }
 
-    public static void NextOff() => Shader.SetGlobalVector(s_NextA, Vector4.zero);
+    /// <summary>The next room's torches. They stand symmetrically about <paramref name="middle"/> (world): one point on a
+    /// side wall and one on an end wall stand for all (x, z from the middle, positive).</summary>
+    public static void SetNextTorches(Matrix4x4 middle, Vector3 side, Vector3 end, float range, Color color, float intensity)
+    {
+        Shader.SetGlobalMatrix(s_NextFold, middle.inverse);
+        Shader.SetGlobalVector(s_TorchSide, new Vector4(side.x, side.y, side.z, range));
+        Shader.SetGlobalVector(s_TorchEnd, new Vector4(end.x, end.y, end.z, range));
+        Shader.SetGlobalVector(s_TorchColor, (Vector4)(color.linear * intensity));
+    }
+
+    /// <summary>The soft light of many small things in the next room (fungi, glowing moss), baked into a box of points:
+    /// rgb = square root of the light, a = how much the moss glows there. <paramref name="worldToBox"/> maps it to 0..1.</summary>
+    public static void SetNextGlow(Texture baked, Matrix4x4 worldToBox, float intensity)
+    {
+        Shader.SetGlobalTexture(s_GlowMap, baked);
+        Shader.SetGlobalMatrix(s_GlowBox, worldToBox);
+        Shader.SetGlobalFloat(s_GlowLevel, intensity);
+    }
+
+    public static void NextOff()
+    {
+        Shader.SetGlobalFloat(s_GlowLevel, 0f);
+        Shader.SetGlobalVector(s_NextA, Vector4.zero);
+        Shader.SetGlobalVector(s_TorchSide, Vector4.zero);
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void AllOff()

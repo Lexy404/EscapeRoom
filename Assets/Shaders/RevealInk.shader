@@ -11,6 +11,7 @@ Shader "EscapeRoom/RevealInk"
         _BeamGain ("How readily the beam reveals it", Float) = 1.8
         _NearReveal ("Reveal right next to the tip (0..1)", Range(0, 1)) = 0.25
         _Shimmer ("Shimmer", Range(0, 1)) = 0.25
+        _Afterglow ("Glows by itself (set by HiddenRune)", Range(0, 2)) = 0
     }
     SubShader
     {
@@ -38,6 +39,7 @@ Shader "EscapeRoom/RevealInk"
                 float _BeamGain;
                 half _NearReveal;
                 half _Shimmer;
+                half _Afterglow;
             CBUFFER_END
 
             #include "WandLight.hlsl"
@@ -76,7 +78,7 @@ Shader "EscapeRoom/RevealInk"
                 half beam = WandBeam(input.positionWS, dist2);
                 // Only right at the tip (within ~0.8 m), so standing nearby never gives it away.
                 half near = saturate(1.0 - sqrt(dist2) / 0.8) * _NearReveal * step(0.001, falloff) * _WandLightColor.a;
-                half reveal = saturate(beam * _BeamGain + near);
+                half reveal = max(saturate(beam * _BeamGain + near), _Afterglow);
                 half ink = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a;
                 half shimmer = 1.0 - _Shimmer * 0.5 + _Shimmer * 0.5 * sin(_Time.y * 3.0 + input.positionWS.y * 9.0 + input.positionWS.x * 7.0);
                 return half4(_BaseColor.rgb * ink * reveal * shimmer, 1);

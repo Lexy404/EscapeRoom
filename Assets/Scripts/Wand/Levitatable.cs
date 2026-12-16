@@ -66,12 +66,13 @@ public class Levitatable : MonoBehaviour
         m_Body = GetComponent<Rigidbody>();
         m_Body.interpolation = RigidbodyInterpolation.Interpolate;
         m_Colliders = GetComponentsInChildren<Collider>();
-        m_Renderers = GetComponentsInChildren<Renderer>();
+        // Only what can glow: a rune on the stone has a glow of its own.
+        m_Renderers = System.Array.FindAll(GetComponentsInChildren<Renderer>(),
+            r => r.sharedMaterial != null && r.sharedMaterial.HasProperty(s_SelfLight));
         m_BaseGlow = new Color[m_Renderers.Length];
         for (int i = 0; i < m_Renderers.Length; i++)
         {
-            var material = m_Renderers[i].sharedMaterial;
-            m_BaseGlow[i] = material != null && material.HasProperty(s_SelfLight) ? material.GetColor(s_SelfLight) : Color.black;
+            m_BaseGlow[i] = m_Renderers[i].sharedMaterial.GetColor(s_SelfLight);
         }
         m_Block = new MaterialPropertyBlock();
         m_HomePosition = transform.localPosition;

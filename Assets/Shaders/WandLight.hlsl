@@ -11,6 +11,7 @@ float4 _WandBeam;
 
 // The light of a room (candles), set globally by RoomLighting.cs: it shines from a line between two points, so one
 // cheap light fills a whole corridor. _RoomLightA.xyz, _RoomLightB.xyz = the ends, _RoomLightA.w = range (0 = off).
+// _RoomLightB.w = how much brighter A-B is than C-D.
 // C-D is a second line for a side passage; it lights only the front side of _RoomLightPlane (xyz = normal, w =
 // distance), so it does not shine through the wall of the room next to it.
 float4 _RoomLightA;
@@ -26,6 +27,25 @@ float4 _NextRoomA;
 float4 _NextRoomB;
 float4 _NextRoomPlane;
 half4 _NextRoomColor;
+
+// Its torches: warm pools of light on the walls around them. The room is symmetrical, so they all fold onto two points
+// (|x|, y, |z| from its middle, the .w = range, 0 = none): one on the side walls, one on the end walls.
+float4x4 _NextRoomFold; // world -> the room, from its middle
+float4 _NextTorchSide;
+float4 _NextTorchEnd;
+half4 _NextTorchColor;
+
+// The fungi and the glowing moss of the next room: their light baked into a box of points (rgb = its square root, a = how
+// much the moss glows there), so any number of them costs one texture sample. _NextGlowLevel = 0: none.
+TEXTURE3D(_NextGlowMap);
+SAMPLER(sampler_NextGlowMap);
+float4x4 _NextGlowBox; // world -> 0..1 in the box
+float _NextGlowLevel;
+
+half4 GlowMap(float3 positionWS)
+{
+    return SAMPLE_TEXTURE3D_LOD(_NextGlowMap, sampler_NextGlowMap, mul(_NextGlowBox, float4(positionWS, 1.0)).xyz, 0);
+}
 
 #define WAND_BEAM_COS_OUTER 0.94  // ~20 degrees off the axis: dark
 #define WAND_BEAM_COS_INNER 0.985 // ~10 degrees: full brightness
@@ -91,16 +111,44 @@ half InNextRoom(float3 positionWS)
     return (half)smoothstep(0.0, 1.0, (dot(positionWS, _NextRoomPlane.xyz) - _NextRoomPlane.w) / max(_NextRoomB.w, 0.01));
 }
 
+half TorchPool(float3 p, float3 n, float4 torch)
+{
+    float3 toLight = torch.xyz - p;
+    float dist2 = dot(toLight, toLight);
+    float window = saturate(1.0 - dist2 / (torch.w * torch.w));
+    half ndl = saturate(dot(n, toLight * rsqrt(max(dist2, 1e-4))) * 0.8 + 0.2);
+    return (half)(window * window / (0.25 + dist2)) * ndl;
+}
+
+half3 TorchLight(float3 positionWS, half3 normalWS)
+{
+    if (_NextTorchSide.w <= 0.0)
+        return 0;
+    float3 p = mul(_NextRoomFold, float4(positionWS, 1.0)).xyz;
+    float3 n = mul((float3x3)_NextRoomFold, normalWS);
+    float2 side = p.xz < 0.0 ? -1.0 : 1.0;
+    p.xz *= side;
+    n.xz *= side;
+    return _NextTorchColor.rgb * (TorchPool(p, n, _NextTorchSide) + TorchPool(p, n, _NextTorchEnd));
+}
+
 // The stronger of the two lines counts, not their sum: no bright spot where they meet.
 half3 RoomLight(float3 positionWS, half3 normalWS)
 {
     half next = InNextRoom(positionWS);
     half3 color = 0;
     if (next > 0.0)
-        color = _NextRoomColor.rgb * (next * RoomLineLight(positionWS, normalWS, _NextRoomA.xyz, _NextRoomB.xyz, _NextRoomA.w));
+        color = next * (_NextRoomColor.rgb * RoomLineLight(positionWS, normalWS, _NextRoomA.xyz, _NextRoomB.xyz, _NextRoomA.w)
+            + TorchLight(positionWS, normalWS));
+    if (next > 0.0 && _NextGlowLevel > 0.0)
+    {
+        // Taken a little off the surface: what faces the light gets more of it.
+        half3 glow = GlowMap(positionWS + normalWS * 0.15).rgb;
+        color += glow * glow * (next * _NextGlowLevel);
+    }
     if (_RoomLightA.w <= 0.0 || next >= 1.0)
         return color;
-    half light = RoomLineLight(positionWS, normalWS, _RoomLightA.xyz, _RoomLightB.xyz, _RoomLightA.w);
+    half light = RoomLineLight(positionWS, normalWS, _RoomLightA.xyz, _RoomLightB.xyz, _RoomLightA.w) * _RoomLightB.w;
     if (InSidePassage(positionWS))
         light = max(light, RoomLineLight(positionWS, normalWS, _RoomLightC.xyz, _RoomLightD.xyz, _RoomLightA.w));
     return color + _RoomLightColor.rgb * (light * (1.0 - next));
@@ -119,7 +167,7 @@ half3 RoomLightVolume(float3 positionWS)
     if (_RoomLightA.w <= 0.0 || next >= 1.0)
         return color;
     toLight = ToLine(positionWS, _RoomLightA.xyz, _RoomLightB.xyz);
-    half light = RoomFalloff(dot(toLight, toLight), _RoomLightA.w);
+    half light = RoomFalloff(dot(toLight, toLight), _RoomLightA.w) * _RoomLightB.w;
     if (InSidePassage(positionWS))
     {
         toLight = ToLine(positionWS, _RoomLightC.xyz, _RoomLightD.xyz);

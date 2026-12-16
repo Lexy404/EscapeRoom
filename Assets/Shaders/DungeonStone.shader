@@ -16,6 +16,7 @@
 // _GrimeMap (R cracks, G dirt, B moss height, A light/dark detail, 0.5 = neutral) ages walls, floor and ceiling. It is
 // projected in the dungeon's space with a tile of its own (_GrimeTile) and shifted from wall to wall, so it does not
 // repeat with the masonry (with _UseMeshUV it follows the mesh's UVs, taken as metres). _MossLevel = how much moss, _MossLow = how much more of it near the floor.
+// _MossGlow: luminous moss, in the patches the next room's glow map marks (WandLight.hlsl, RoomGlow.cs).
 // _Dust lays a layer of dust on whatever faces up (furniture), patchy after the dirt of _GrimeMap (box-projected in the
 // object's space with _GrimeTile, so it stays put on things that move).
 // _Abyss: below the dungeon's floor everything fades to black within this many metres, whatever shines on it (the pit).
@@ -51,6 +52,7 @@ Shader "EscapeRoom/DungeonStone"
         _MossLight ("Moss colour, light", Color) = (0.3, 0.42, 0.14, 1)
         _MossLevel ("Moss amount", Range(0, 1)) = 0.35
         _MossLow ("More moss near the floor", Range(0, 1)) = 0
+        _MossGlow ("Glowing moss (where the next room's glow map says so)", Color) = (0, 0, 0, 0)
         _Dust ("Dust on surfaces facing up (needs the grime map)", Range(0, 1)) = 0
         _DustAbove ("No dust below this height (m), e.g. inside a cupboard", Float) = -100
         [Toggle] _DustFlat ("Dust only on level surfaces", Float) = 0
@@ -95,6 +97,7 @@ Shader "EscapeRoom/DungeonStone"
             half4 _MossLight;
             half _MossLevel;
             half _MossLow;
+            half4 _MossGlow;
             half _Dust;
             float _DustAbove;
             half _DustFlat;
@@ -181,10 +184,11 @@ Shader "EscapeRoom/DungeonStone"
                 return float3(uv.xy / max(_GrimeTile, 0.01) + float2(0.37, 0.0) * round(uv.z * 5.0), p.y);
             }
 
-            half3 Grime(half3 albedo, float3 grimeUV)
+            // patch = a patch of glowing moss (0..1): more of it grows there; glow = its light.
+            half3 Grime(half3 albedo, float3 grimeUV, half patch, out half3 glow)
             {
                 half4 grime = SAMPLE_TEXTURE2D(_GrimeMap, sampler_GrimeMap, grimeUV.xy);
-                half cut = 0.95 - 0.55 * _MossLevel - 0.3 * _MossLow * saturate(1.0 - grimeUV.z * 0.8);
+                half cut = 0.95 - 0.55 * _MossLevel - 0.3 * _MossLow * saturate(1.0 - grimeUV.z * 0.8) - 0.2 * patch;
                 half moss = smoothstep(cut - 0.05, cut + 0.06, grime.b) * _GrimeStrength;
                 half detail = grime.a * 2.0;
                 half3 c = lerp(albedo, albedo * _DirtColor.rgb, grime.g * _GrimeStrength);
@@ -192,6 +196,9 @@ Shader "EscapeRoom/DungeonStone"
                 c *= 1.0 - 0.93 * grime.r * _GrimeStrength;
                 // Thin at the edge of a patch, thick and lighter in the middle.
                 half3 green = lerp(_MossDark.rgb, _MossLight.rgb, saturate(grime.a * 1.5 - 0.5 + (grime.b - cut) * 1.6)) * lerp(0.7, 1.3, grime.a);
+                // Ragged patches; dark gaps between the leaves, bright tips.
+                half tips = saturate(grime.a * 2.2 - 0.6);
+                glow = _MossGlow.rgb * (moss * smoothstep(0.25, 1.0, patch * (0.35 + 1.3 * grime.b)) * (0.08 + 0.92 * tips * tips));
                 return lerp(c, green, moss * 0.94);
             }
 
@@ -247,8 +254,14 @@ Shader "EscapeRoom/DungeonStone"
                     albedo.rgb *= 1.0 - wear.g * _WearDark;
                     albedo.rgb = lerp(albedo.rgb, _WearColor.rgb, wear.r);
                 }
+                half3 mossGlow = 0.0;
                 if (_GrimeStrength > 0.001)
-                    albedo.rgb = Grime(albedo.rgb, input.grimeUV);
+                {
+                    half patch = 0.0;
+                    if (_MossGlow.a > 0.0 && _NextGlowLevel > 0.0)
+                        patch = GlowMap(input.positionWS).a;
+                    albedo.rgb = Grime(albedo.rgb, input.grimeUV, patch, mossGlow);
+                }
                 half3 normalWS = normalize(input.normalWS);
                 half dust = 0.0;
                 if (_Dust > 0.001)
@@ -288,7 +301,9 @@ Shader "EscapeRoom/DungeonStone"
                 {
                     half depth = saturate(1.0 + input.grimeUV.z / _Abyss);
                     color *= depth * depth;
+                    mossGlow *= depth; // it shines by itself: seen deeper down than the stone
                 }
+                color += mossGlow;
                 return half4(color, _GlossMask > 0.5 ? 1.0 : albedo.a);
             }
             ENDHLSL
