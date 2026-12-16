@@ -171,7 +171,8 @@ public class CeilingCollapse : MonoBehaviour
                 else if (time > 0f)
                 {
                     left -= 0.5f * Gravity * time * time;
-                    rock = away = 1f - time / fall;
+                    rock = 1f - time / fall;
+                    away = 1f - time * time / (fall * fall); // in a straight line: under the lintel, not through it
                 }
                 pieces[i].block.transform.localPosition = to[i] + Vector3.up * left + pieces[i].aside * away;
                 pieces[i].block.transform.localRotation = turned[i] * Quaternion.Euler(pieces[i].turn * rock);

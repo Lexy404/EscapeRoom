@@ -8,9 +8,10 @@ using UnityEngine;
 /// Any piece fits any place, but four of them bear the symbols of room 1 in invisible ink (<see cref="HiddenRune"/>) and
 /// belong on the bridge in the order of room 1, counted from the near edge. Nothing tells a wrong piece until the player
 /// steps on it: it throws them back, and all the pieces come flying after them, to where they lay when the player first
-/// walked into the hall. The piece without a symbol does not bear the step at all: first it bursts under the player and
-/// its shards fall into the pit, and it is gone for good. Every empty place has a barrier that holds the player. No piece is ever lost: one let go of
-/// over the pit lands at its near edge.
+/// walked into the hall. A piece without a symbol does not bear the step at all: it bursts, its shards and the player
+/// fall into the pit, and it is gone for good; the rest of the bridge stays as it is. Into an empty place the player falls
+/// too (<see cref="PitFall"/>).
+/// No piece is ever lost: one let go of over the pit lands at its near edge.
 /// </summary>
 public class StoneBridge : MonoBehaviour
 {
@@ -19,9 +20,7 @@ public class StoneBridge : MonoBehaviour
     {
         [Tooltip("Centre of the slab when it lies here; its axes = the slab's.")]
         public Transform point;
-        [Tooltip("Keeps the player off while nothing lies here.")]
-        public Collider barrier;
-        [Tooltip("What the player walks on once a slab lies here: level, however rough the slab is.")]
+        [Tooltip("What the player walks on once a slab lies here: level, however rough the slab is. Without it they fall (PitFall).")]
         public Collider deck;
         [System.NonSerialized] public Slab slab;
     }
@@ -84,15 +83,14 @@ public class StoneBridge : MonoBehaviour
     [SerializeField] private float followStagger = 0.13f;
     [SerializeField] private float followSeconds = 0.75f;
     [SerializeField] private ParticleSystem dust;
-    [Tooltip("A piece that bursts: it trembles this long, then the player sees the shards fly for this long before the throw (s).")]
+    [Tooltip("A piece without a symbol trembles this long before it bursts (s).")]
     [SerializeField] private float trembleSeconds = 0.3f;
-    [SerializeField] private float burstSeconds = 0.85f;
     [Tooltip("How fast the shards fly apart, and up (m/s).")]
     [SerializeField] private Vector2 burstSpeed = new Vector2(1.9f, 2.6f);
-    [Tooltip("After this many throws the player gets an idea. Empty = never.")]
+    [Tooltip("After this many wrong steps (throws and bursts together) the player gets an idea.")]
     [SerializeField] private int hintAfter = 3;
     [TextArea(2, 4)]
-    [SerializeField] private string hint = "הגשר שוב זרק אותי! אולי האבנים מסתירות משהו שרק לומוס יגלה.";
+    [SerializeField] private string hint = "שוב האבן הלא נכונה! אולי האבנים מסתירות משהו שרק לומוס יגלה.";
 
     [Header("The pit swallows nothing (local, m)")]
     [Tooltip("A slab let go of between these z goes back to the near edge; before the bridge is whole also beyond them.")]
@@ -116,6 +114,7 @@ public class StoneBridge : MonoBehaviour
     float m_Glow, m_Stepped;
     int m_Moving; // pieces settling or on their way back
     bool m_Entered, m_Throwing;
+    IntroSequence m_Sequence;
 
     /// <summary>How many slabs lie in their places.</summary>
     public int Placed { get; private set; }
@@ -123,6 +122,8 @@ public class StoneBridge : MonoBehaviour
     public bool IsSolved { get; private set; }
     /// <summary>How many times the bridge has thrown the player back.</summary>
     public int Thrown { get; private set; }
+    /// <summary>How many pieces have burst under the player.</summary>
+    public int Burst { get; private set; }
     /// <summary>Raised each time a slab has settled.</summary>
     public event System.Action SlabPlaced;
     public event System.Action Solved;
@@ -159,7 +160,7 @@ public class StoneBridge : MonoBehaviour
         RememberHomes();
         if (SteppedOnWrong(out var trap))
         {
-            StartCoroutine(ThrowBack(trap));
+            StartCoroutine(trap.slab.shards != null ? GiveWay(trap) : ThrowBack(trap));
             return;
         }
         Place wanted = null;
@@ -287,7 +288,6 @@ public class StoneBridge : MonoBehaviour
         if (Wand.Instance != null)
             Wand.Instance.Haptic(0.6f, 0.15f);
         place.deck.enabled = true;
-        place.barrier.enabled = false;
         Placed++;
         m_Moving--;
         SlabPlaced?.Invoke();
@@ -328,7 +328,10 @@ public class StoneBridge : MonoBehaviour
     {
         trap = null;
         var head = Head;
-        if (!IsSolved && m_Moving == 0)
+        if (m_Sequence == null)
+            m_Sequence = FindAnyObjectByType<IntroSequence>();
+        bool walking = m_Sequence == null || m_Sequence.InDungeon; // not while they are falling past it
+        if (!IsSolved && m_Moving == 0 && walking)
             for (int i = 0; i < places.Length; i++)
             {
                 var at = transform.InverseTransformPoint(places[i].deck.bounds.center);
@@ -346,8 +349,6 @@ public class StoneBridge : MonoBehaviour
         m_Stepped = 0f;
         Thrown++;
         var first = trap.slab;
-        if (first.shards != null)
-            yield return Burst(first);
         foreach (var slab in slabs)
             slab.stone.CanLift = false; // the one hanging on the wand falls out of the spell
         var fliers = new System.Collections.Generic.List<Slab>();
@@ -413,7 +414,6 @@ public class StoneBridge : MonoBehaviour
         {
             place.slab = null;
             place.deck.enabled = false;
-            place.barrier.enabled = true;
         }
         Placed = 0;
         Physics.SyncTransforms();
@@ -427,17 +427,39 @@ public class StoneBridge : MonoBehaviour
         foreach (var slab in slabs)
         {
             if (!slab.stone.isActiveAndEnabled)
-                continue; // it burst
+                continue; // it has burst
             slab.stone.CanLift = true;
             slab.busy = false;
         }
         m_Throwing = false;
-        if (Thrown == hintAfter && GameHUD.Instance != null && !string.IsNullOrEmpty(hint))
+        Hint();
+    }
+
+    void Hint()
+    {
+        if (Thrown + Burst == hintAfter && GameHUD.Instance != null && !string.IsNullOrEmpty(hint))
             GameHUD.Instance.ShowMessage(hint, 0f, GameHUD.MessageStyle.Thought);
     }
 
+    /// <summary>The piece bursts and leaves a hole under the player: <see cref="PitFall"/> does the rest.</summary>
+    IEnumerator GiveWay(Place trap)
+    {
+        m_Throwing = true;
+        m_Stepped = 0f;
+        Burst++;
+        yield return Shatter(trap.slab);
+        trap.slab = null;
+        trap.deck.enabled = false;
+        Placed--;
+        m_Throwing = false;
+        yield return new WaitForSeconds(0.5f); // falling by now, unless they jumped aside in time
+        while (m_Sequence != null && !m_Sequence.InDungeon)
+            yield return null;
+        Hint();
+    }
+
     /// <summary>It trembles, then flies apart under the player; the shards drop into the pit and are gone.</summary>
-    IEnumerator Burst(Slab slab)
+    IEnumerator Shatter(Slab slab)
     {
         var stone = slab.stone.transform;
         var at = stone.position;
@@ -477,7 +499,6 @@ public class StoneBridge : MonoBehaviour
         Puff(at, 8);
         if (Wand.Instance != null)
             Wand.Instance.Haptic(1f, 0.4f);
-        yield return new WaitForSeconds(burstSeconds);
     }
 
     /// <summary>Those caught on the piers slip off too, so none vanishes before the player's eyes.</summary>
@@ -495,9 +516,8 @@ public class StoneBridge : MonoBehaviour
 
     IEnumerator Fling(Vector3 spot, System.Action done)
     {
-        var sequence = FindAnyObjectByType<IntroSequence>();
-        if (sequence != null)
-            yield return sequence.Fling(transform.TransformPoint(spot), throwHeight, throwSeconds);
+        if (m_Sequence != null)
+            yield return m_Sequence.Fling(transform.TransformPoint(spot), throwHeight, throwSeconds);
         m_Audio.PlayOneShot(m_Thud, 0.7f);
         done();
     }

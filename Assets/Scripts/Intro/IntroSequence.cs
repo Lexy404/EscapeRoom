@@ -671,6 +671,63 @@ public class IntroSequence : MonoBehaviour
         m_State = State.Done;
     }
 
+    /// <summary>
+    /// The player has stepped into the void: they drop, drifting by <paramref name="aside"/> (world space) into the open,
+    /// and it goes dark before there is any bottom to see. In the dark they are put where <paramref name="wake"/> says
+    /// (a floor point and the way to face) and come to there.
+    /// </summary>
+    public IEnumerator Plunge(Vector3 aside, float seconds, float dark, float wakeFade, System.Func<Pose> wake)
+    {
+        if (m_State != State.Done || xrOrigin == null)
+            yield break;
+        m_State = State.Falling;
+        if (!m_Held)
+            FreezePlayer();
+        m_Held = false;
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(false);
+        var origin = xrOrigin.Origin.transform;
+        StartLoop(m_Wind, 0f);
+        var moved = Vector3.zero;
+        for (float t = 0f; t < seconds;)
+        {
+            t = Mathf.Min(seconds, t + Time.deltaTime);
+            float k = t / seconds;
+            var want = aside * (1f - (1f - k) * (1f - k)) + Vector3.down * (0.5f * Gravity * t * t);
+            origin.position += want - moved; // straight down, no turning: the head itself stays free
+            moved = want;
+            if (fadeGroup != null)
+                fadeGroup.alpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.95f, k));
+            if (m_Wind != null)
+            {
+                m_Wind.volume = windVolume * k;
+                m_Wind.pitch = Mathf.Lerp(0.7f, 1.2f, k);
+            }
+            yield return null;
+        }
+        if (fadeGroup != null)
+            fadeGroup.alpha = 1f;
+        for (float t = 0f; t < dark; t += Time.deltaTime)
+        {
+            if (m_Wind != null)
+                m_Wind.volume = windVolume * Mathf.Clamp01(1f - t / (dark * 0.7f));
+            yield return null;
+        }
+        if (m_Wind != null)
+            m_Wind.Stop();
+
+        var to = wake();
+        StandAt(to.position, to.forward);
+        if (m_CharacterController != null)
+            m_CharacterController.enabled = true;
+        RestoreBehaviours(onlyGravity: true);
+        yield return Fade(1f, 0f, wakeFade);
+        RestoreBehaviours(onlyGravity: false);
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(true);
+        m_State = State.Done;
+    }
+
     /// <summary>How the player is snatched away, in seconds (see <see cref="SendBack"/>).</summary>
     [System.Serializable]
     public struct Snatch
@@ -754,19 +811,24 @@ public class IntroSequence : MonoBehaviour
     /// <summary>Puts the player's head over a floor point, looking along its forward.</summary>
     void StandAt(Transform point)
     {
-        if (xrOrigin == null || point == null)
+        if (point != null)
+            StandAt(point.position, point.forward);
+    }
+
+    void StandAt(Vector3 target, Vector3 forward)
+    {
+        if (xrOrigin == null)
             return;
         var origin = xrOrigin.Origin.transform;
         var cam = xrOrigin.Camera.transform;
         var look = Vector3.ProjectOnPlane(cam.forward, Vector3.up);
-        var want = Vector3.ProjectOnPlane(point.forward, Vector3.up);
+        var want = Vector3.ProjectOnPlane(forward, Vector3.up);
         if (look.sqrMagnitude > 1e-4f && want.sqrMagnitude > 1e-4f)
         {
             float angle = Vector3.SignedAngle(look, want, Vector3.up);
             origin.RotateAround(cam.position, Vector3.up, angle);
         }
         var head = cam.position;
-        var target = point.position;
         origin.position += new Vector3(target.x - head.x, target.y - origin.position.y, target.z - head.z);
         Physics.SyncTransforms();
     }
