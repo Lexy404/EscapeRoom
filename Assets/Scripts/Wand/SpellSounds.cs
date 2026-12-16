@@ -121,6 +121,31 @@ public static class SpellSounds
         return Finish("Release", data, 0.55f);
     }
 
+    /// <summary>Incendio leaving the wand: a whoosh of flame that flies away.</summary>
+    public static AudioClip FireCast()
+    {
+        var rng = new System.Random(16);
+        var data = new float[(int)(0.9f * Rate)];
+        AddNoiseSweep(data, rng, 0f, 0.3f, 350f, 1500f, 0.9f);
+        AddNoiseSweep(data, rng, 0.08f, 0.75f, 1300f, 260f, 0.7f);
+        AddNoiseSweep(data, rng, 0f, 0.35f, 2200f, 5200f, 0.16f);
+        AddPing(data, 0f, 150f, 0.12f, 0.35f);
+        return Finish("FireCast", data, 0.8f);
+    }
+
+    /// <summary>The ball of fire bursting on something: a dull thump, a flare and a few crackles.</summary>
+    public static AudioClip FireHit()
+    {
+        var rng = new System.Random(17);
+        var data = new float[(int)(1.1f * Rate)];
+        AddPing(data, 0f, 95f, 0.14f, 0.8f);
+        AddPing(data, 0f, 190f, 0.07f, 0.4f);
+        AddNoiseSweep(data, rng, 0f, 0.7f, 1700f, 320f, 0.8f);
+        for (int n = 0; n < 14; n++)
+            AddNoiseSweep(data, rng, 0.1f + 0.8f * (float)rng.NextDouble(), 0.012f, 2500f, 4200f, 0.2f + 0.5f * (float)rng.NextDouble());
+        return Finish("FireHit", data, 0.8f);
+    }
+
     /// <summary>A quiet airy hum while something floats; loops without a seam.</summary>
     public static AudioClip LevitateLoop()
     {

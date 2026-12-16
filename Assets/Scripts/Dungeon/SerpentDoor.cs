@@ -5,7 +5,7 @@ using UnityEngine;
 /// An old iron double door with a serpent on each leaf. <see cref="Open"/>: the serpents' eyes light up, they open
 /// their jaws with a hiss, the latch gives with a clunk, and the leaves swing slowly towards the player, grinding,
 /// while smoke pours out of the passage; when they are half open, something whispers; they stop with a slam. <see cref="Warn"/> (wrong crystal order):
-/// the eyes turn red and the serpents flick their forked tongues.
+/// the eyes turn red and the serpents flick their forked tongues. Without serpents (room 2) only the latch and the leaves.
 /// </summary>
 [RequireComponent(typeof(AudioSource))]
 public class SerpentDoor : MonoBehaviour
@@ -139,24 +139,8 @@ public class SerpentDoor : MonoBehaviour
         IsOpening = true;
         yield return new WaitForSeconds(0.6f); // let the last crystal's chime ring
 
-        // Eyes light up.
-        for (float t = 0f; t < 1f; t += Time.deltaTime / 0.7f)
-        {
-            SetEyes(t);
-            yield return null;
-        }
-        SetEyes(1f);
-
-        // Jaws open with a hiss.
-        m_Audio.PlayOneShot(DungeonSounds.Hiss(11), 0.7f);
-        for (float t = 0f; t < 1f; t += Time.deltaTime / 0.8f)
-        {
-            float k = Mathf.SmoothStep(0f, 1f, t);
-            ForEachSerpent(s => s.SetJaw(k));
-            yield return null;
-        }
-        ForEachSerpent(s => s.SetJaw(1f));
-        yield return new WaitForSeconds(0.5f);
+        if (serpents != null && serpents.Length > 0)
+            yield return WakeSerpents();
 
         // The latch gives: a heavy clunk and a small jolt of both leaves.
         m_Audio.PlayOneShot(DungeonSounds.Clunk(3), 1f);
@@ -209,6 +193,28 @@ public class SerpentDoor : MonoBehaviour
             yield return null;
         }
         SetEyes(0f);
+    }
+
+    IEnumerator WakeSerpents()
+    {
+        // Eyes light up.
+        for (float t = 0f; t < 1f; t += Time.deltaTime / 0.7f)
+        {
+            SetEyes(t);
+            yield return null;
+        }
+        SetEyes(1f);
+
+        // Jaws open with a hiss.
+        m_Audio.PlayOneShot(DungeonSounds.Hiss(11), 0.7f);
+        for (float t = 0f; t < 1f; t += Time.deltaTime / 0.8f)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t);
+            ForEachSerpent(s => s.SetJaw(k));
+            yield return null;
+        }
+        ForEachSerpent(s => s.SetJaw(1f));
+        yield return new WaitForSeconds(0.5f);
     }
 
     IEnumerator EndSmoke()

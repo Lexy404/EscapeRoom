@@ -1,6 +1,6 @@
 // The flames of a room's torches, all in one mesh: each is a quad whose four vertices lie at the foot of the flame and
 // are spread here, around the upright axis, towards the viewer (uv = corner, normal.x = which flame, so no two dance
-// alike). The fire itself is noise that runs upwards; additive, with a soft halo. SRP-Batcher compatible and
+// alike; normal.y = its size, 0 = full: Burnable.cs lets them grow and die). The fire itself is noise that runs upwards; additive, with a soft halo. SRP-Batcher compatible and
 // single-pass-instanced stereo safe (Quest).
 Shader "EscapeRoom/TorchFlame"
 {
@@ -83,7 +83,8 @@ Shader "EscapeRoom/TorchFlame"
                 float2 to = eye.xz - foot.xz;
                 to *= rsqrt(max(dot(to, to), 1e-4));
                 float3 right = float3(-to.y, 0, to.x);
-                float3 at = foot + right * ((input.uv.x - 0.5) * _Size.x) + float3(0, (input.uv.y - FOOT) * _Size.y, 0);
+                float2 size = _Size.xy * (input.normalOS.y > 0.0 ? input.normalOS.y : 1.0);
+                float3 at = foot + right * ((input.uv.x - 0.5) * size.x) + float3(0, (input.uv.y - FOOT) * size.y, 0);
                 output.positionCS = TransformWorldToHClip(at);
                 output.uv = float3(input.uv, input.normalOS.x * 17.0);
                 return output;
