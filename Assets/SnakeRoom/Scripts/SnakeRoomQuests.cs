@@ -129,7 +129,9 @@ public class SnakeRoomQuests : MonoBehaviour
             {
                 case 1: return fireBowl != null ? fireBowl.transform : null;
                 case 2: return room.flames != null ? room.flames.transform : null;
-                case 3: return room.shield != null ? room.shield.transform : null;
+                case 3:
+                    if (room.shield == null) return null;
+                    return room.shield.IsCarried && room.shield.placePoint != null ? room.shield.placePoint : room.shield.transform;   // 7: while it hangs on the wand the arrow points to the pedestal
                 case 4: return room.shield != null ? room.shield.transform : null;     // (never the snake: looking at it is the dangerous part)
                 case 5: return room.book;
                 case 6: return room.gate;

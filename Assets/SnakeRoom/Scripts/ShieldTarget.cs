@@ -30,6 +30,31 @@ public class ShieldTarget : SpellTarget
     [Tooltip("The rim turns to this colour as the snake gets closer to turning to stone.")]
     public Color rimLockColor = new Color(1f, 0.85f, 0.3f);
 
+    [Header("Stage 7 - the player lifts the shield")]
+    [Tooltip("On = the first Leviosa LIFTS the shield and it follows the wand (like aiming it); the player carries it to the pedestal. Off = the old behaviour (it flies there by itself).")]
+    public bool carryWithWand = true;
+    [Tooltip("Closer than this (metres) to the pedestal spot, the shield is drawn in and lands by itself.")]
+    public float captureRadius = 1.25f;
+    [Tooltip("How far in front of the wand the shield hangs (metres): at least / at most.")]
+    public Vector2 holdRange = new Vector2(1.6f, 8f);
+    [Tooltip("How fast the shield follows the wand (seconds; smaller = more eager).")]
+    public float followSmooth = 0.22f;
+    [Tooltip("When the wand points near the pedestal, the shield's distance slides to the pedestal's distance (metres from the pedestal spot to the aim line).")]
+    public float assistRadius = 2.4f;
+    [Tooltip("Seconds the shield takes to fly in once it is near the pedestal.")]
+    public float captureFlySeconds = 0.9f;
+    [Tooltip("The line shown when the shield is lifted.")]
+    public string liftedMessage = "המגן באוויר! הובילו אותו בשרביט אל המעמד המואר";
+    [Tooltip("The line shown when the player let it go before reaching the pedestal.")]
+    public string droppedMessage = "המגן חזר למקומו. הטילו לביוסה כדי להרים אותו שוב";
+
+    bool m_Carried;
+    float m_Hold = 3f;
+    Vector3 m_CarryVelocity;
+
+    /// <summary>Stage 7: the shield hangs on the wand right now (before it reaches the pedestal).</summary>
+    public bool IsCarried => m_Carried;
+
     Vector3 m_HomePosition;
     Quaternion m_HomeRotation;
     bool m_Flying;
@@ -135,6 +160,8 @@ public class ShieldTarget : SpellTarget
 
     void Update()
     {
+        if (m_Carried)
+            CarryUpdate();
         if (glow != null && glow.activeSelf)
             ApplyRim(m_RimProgress);
         // A gentle reminder, in case the player does not know what to do next.
@@ -215,6 +242,11 @@ public class ShieldTarget : SpellTarget
     {
         if (spellId != "leviosa" || m_Flying)
             return;
+        if (m_Carried)
+        {
+            ReleaseCarried();               // a second Leviosa while it hangs on the wand lets it go (it floats back to its place)
+            return;
+        }
         if (IsPlaced)
         {
             if (!IsAiming)
@@ -230,21 +262,107 @@ public class ShieldTarget : SpellTarget
             SnakeRoomUtil.Denied();       // still burning: nothing happens (a soft knock tells the player it did not work)
             return;
         }
-        StartCoroutine(Fly());
+        if (carryWithWand && placePoint != null && SnakeRoomUtil.GetAim(out _, out _))
+            StartCarry();
+        else
+            StartCoroutine(Fly(flySeconds));
+    }
+
+    // ---------------------------------------------------------------- stage 7: carrying it with the wand
+
+    void StartCarry()
+    {
+        SnakeRoomUtil.GetAim(out var origin, out _);
+        m_Carried = true;
+        m_CarryVelocity = Vector3.zero;
+        m_Hold = Mathf.Clamp(Vector3.Distance(origin, transform.position), holdRange.x, holdRange.y);
+        var wand = Wand.Instance;
+        if (wand != null)
+            wand.Haptic(0.4f, 0.12f);
+        Say(liftedMessage, 4f);
+    }
+
+    void CarryUpdate()
+    {
+        if (!SnakeRoomUtil.GetAim(out var origin, out var dir) || placePoint == null)
+            return;
+        float dt = Time.deltaTime;
+        // Aim help: when the wand points near the pedestal, the shield's distance slides to the pedestal's distance, so it is easy to put it there.
+        Vector3 toSpot = placePoint.position - origin;
+        float along = Vector3.Dot(toSpot, dir);
+        if (along > 0.5f && (toSpot - dir * along).magnitude < assistRadius)
+            m_Hold = Mathf.MoveTowards(m_Hold, Mathf.Clamp(along, holdRange.x, holdRange.y), 3.5f * dt);
+        Vector3 target = origin + dir * m_Hold + Vector3.up * (Mathf.Sin(Time.time * 2.1f) * 0.03f);
+        // stay inside the room, above the floor
+        var room = SnakeRoomController.Current;
+        if (room != null)
+        {
+            Transform rt = room.transform;
+            Vector3 local = rt.InverseTransformPoint(target);
+            local.x = Mathf.Clamp(local.x, -7.2f, 7.2f);
+            local.z = Mathf.Clamp(local.z, -7.2f, 7.2f);
+            local.y = Mathf.Clamp(local.y, 0.7f, 4.5f);
+            target = rt.TransformPoint(local);
+        }
+        transform.position = Vector3.SmoothDamp(transform.position, target, ref m_CarryVelocity, Mathf.Max(0.05f, followSmooth), 8f, dt);
+        // the face of the shield turns towards the player (it is a flat disc: its axis is the face direction)
+        var cam = Camera.main;
+        if (cam != null)
+        {
+            Vector3 toPlayer = cam.transform.position - transform.position;
+            if (toPlayer.sqrMagnitude > 0.01f)
+            {
+                Quaternion want = Quaternion.FromToRotation(Vector3.up, toPlayer.normalized);
+                transform.rotation = Quaternion.Slerp(transform.rotation, want, 1f - Mathf.Exp(-6f * dt));
+            }
+        }
+        if (Vector3.Distance(transform.position, placePoint.position) < captureRadius)
+        {
+            m_Carried = false;
+            var wand = Wand.Instance;
+            if (wand != null)
+                wand.Haptic(0.5f, 0.15f);
+            StartCoroutine(Fly(captureFlySeconds));
+        }
+    }
+
+    void ReleaseCarried()
+    {
+        m_Carried = false;
+        StartCoroutine(FlyHome());
+    }
+
+    IEnumerator FlyHome()
+    {
+        m_Flying = true;
+        Vector3 startPosition = transform.position;
+        Quaternion startRotation = transform.rotation;
+        const float seconds = 1.3f;
+        for (float t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / seconds);
+            transform.position = Vector3.Lerp(startPosition, m_HomePosition, k);
+            transform.rotation = Quaternion.Slerp(startRotation, m_HomeRotation, k);
+            yield return null;
+        }
+        transform.SetPositionAndRotation(m_HomePosition, m_HomeRotation);
+        m_Flying = false;
+        Say(droppedMessage, 3.5f);
     }
 
     // The shield lands crooked (the right direction is placePoint's rotation).
     Quaternion LandingRotation => Quaternion.AngleAxis(startYawOffset, Vector3.up) * placePoint.rotation;
 
-    IEnumerator Fly()
+    IEnumerator Fly(float flyTime)
     {
         m_Flying = true;
         Vector3 startPosition = transform.position;
         Quaternion startRotation = transform.rotation;
-        for (float t = 0f; t < flySeconds; t += Time.deltaTime)
+        flyTime = Mathf.Max(0.2f, flyTime);
+        for (float t = 0f; t < flyTime; t += Time.deltaTime)
         {
-            float k = Mathf.SmoothStep(0f, 1f, t / flySeconds);
-            transform.position = Vector3.Lerp(startPosition, placePoint.position, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 0.6f;
+            float k = Mathf.SmoothStep(0f, 1f, t / flyTime);
+            transform.position = Vector3.Lerp(startPosition, placePoint.position, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * (m_Carried ? 0f : 0.25f);
             transform.rotation = Quaternion.Slerp(startRotation, LandingRotation, k);
             yield return null;
         }
@@ -277,6 +395,7 @@ public class ShieldTarget : SpellTarget
     public void ResetState()
     {
         StopAllCoroutines();
+        m_Carried = false;
         m_Flying = false;
         IsPlaced = false;
         IsAiming = false;

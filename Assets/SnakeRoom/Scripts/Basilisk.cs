@@ -155,6 +155,24 @@ public class Basilisk : MonoBehaviour
     public float beamArmSeconds = 0.7f;
     [Tooltip("The small safe area around the start point protects only this many seconds after the snake wakes (0 = no safe area at all). It used to be permanent, which let you solve the room without moving.")]
     public float spawnGraceSeconds = 5f;
+    [Header("Stage 7 - a calm start (first wake-up only)")]
+    [Tooltip("The FIRST time the snake wakes up, the player standing near the start point (see Safe Spawn Radius + Extra Start Radius) cannot be petrified for this many seconds, so the first instructions can be read in peace. Later wake-ups use Spawn Grace Seconds.")]
+    public float firstSpawnGraceSeconds = 40f;
+    [Tooltip("Added to Safe Spawn Radius during that first grace time (the player may shift a little while reading).")]
+    public float extraStartRadius = 0.8f;
+    [Tooltip("During that first grace time the head does not use holes whose coming-out point is left of this room X (metres, room coordinates): that is the side of the shield and the start. Set very low (-99) to switch off.")]
+    public float firstGraceLeftLimitX = -1.5f;
+    [Header("Stage 7 - the finale is not a still target")]
+    [Tooltip("While the player aims the shield at the eyes, the head moves about (sideways and up/down) and darts to new places now and then.")]
+    public bool finaleSway = true;
+    [Tooltip("How far (metres) the head may move sideways and up/down around its final spot. The hole is 2.2 m wide, so keep the first number under about 1.1.")]
+    public Vector2 finaleSwayRange = new Vector2(1.05f, 0.5f);
+    [Tooltip("Seconds between two new places for the head (random in this range).")]
+    public Vector2 finaleSwayInterval = new Vector2(1.7f, 3.1f);
+    [Tooltip("Seconds the head takes to glide to a new place (smaller = faster dart).")]
+    public float finaleSwaySmooth = 0.42f;
+    [Tooltip("The aiming tolerance in the finale (degrees). The old value was 12. Applied once when the game starts (Stage 7 script).")]
+    public float finaleAimTolerance = 8f;
     [Tooltip("A long stare into the snake's eyes (the direction the HEAD faces, seen through the headset; no eye tracking) petrifies, even outside the beams. Looking at the puddle never counts.")]
     public bool gazeDanger = true;
     [Tooltip("Seconds of staring, in a row, that petrify. Looking away makes it run down quickly.")]
@@ -304,6 +322,9 @@ public class Basilisk : MonoBehaviour
     // stage 4c
     float m_Gaze, m_Arm, m_SpawnGraceUntil, m_NextPulse, m_HintAt = -1f;
     bool m_Dormant;
+    bool m_FirstWakeDone, m_FirstGrace;                              // stage 7
+    Vector3 m_SwayOffset, m_SwayTarget, m_SwayVel;                  // stage 7
+    float m_NextSway;
     // stage 4d
     bool m_Petrifying;
     float m_PetrifyT, m_EyeLife = 1f, m_NextNearBuzz;
@@ -572,7 +593,10 @@ public class Basilisk : MonoBehaviour
         m_Tuck = false;
         m_Arm = 0f;
         m_Gaze = 0f;
-        m_SpawnGraceUntil = Time.time + Mathf.Max(0f, spawnGraceSeconds);
+        // stage 7: the first wake-up gives a long calm start (to read the first instructions); later ones use the old short grace
+        m_FirstGrace = !m_FirstWakeDone;
+        m_FirstWakeDone = true;
+        m_SpawnGraceUntil = Time.time + Mathf.Max(0f, m_FirstGrace ? Mathf.Max(spawnGraceSeconds, firstSpawnGraceSeconds) : spawnGraceSeconds);
         m_HintAt = -1f;
         m_Exposure = 0f;
         m_Direct = m_Reflect = 0f;
@@ -580,10 +604,46 @@ public class Basilisk : MonoBehaviour
         m_LastAppearance = Appearance.Normal;
         m_SinceVertical = 5;
         ResetVerticalStats();
-        StartAppearance(0, true);            // the first appearance is a plain one, from the first hole (its hatch opens first)
+        StartAppearance(FirstSlot(), true);  // the first appearance is a plain one (stage 7: never from a hole on the shield's side)
         SnakeRoomSound.Play(head.position, 1f);
         Hiss(1.2f);
     }
+
+    /// <summary>Stage 7: the hole of the first appearance: the first hole, unless it is on the left side; then the hole nearest to the middle of the back wall.</summary>
+    int FirstSlot()
+    {
+        if (hidePoints == null || hidePoints.Length == 0)
+            return 0;
+        if (!IsLeftHole(0))
+            return 0;
+        Transform rt = room != null ? room.transform : transform;
+        Vector3 back = new Vector3(0f, 3f, 6.4f);
+        int best = 0;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < hidePoints.Length; i++)
+        {
+            if (hidePoints[i] == null || showPoints[i] == null || IsLeftHole(i))
+                continue;
+            float d = Vector3.Distance(rt.InverseTransformPoint(showPoints[i].position), back);
+            if (d < bestDistance)
+            {
+                bestDistance = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Stage 7: does this hole come out on the left side (the shield's side and the start's), in the room's own coordinates?</summary>
+    bool IsLeftHole(int slot)
+    {
+        if (slot < 0 || slot >= showPoints.Length || showPoints[slot] == null)
+            return false;
+        Transform rt = room != null ? room.transform : transform;
+        return rt.InverseTransformPoint(showPoints[slot].position).x < firstGraceLeftLimitX;
+    }
+
+    bool FirstGraceOn => m_FirstGrace && Time.time < m_SpawnGraceUntil;
 
     /// <summary>Back to the start of the room: asleep, hidden, not stone.</summary>
     public void ResetState()
@@ -607,6 +667,8 @@ public class Basilisk : MonoBehaviour
         m_PetrifyT = 0f;
         m_Hissed1 = m_Hissed2 = false;
         BeamThreat = 0f;
+        m_SwayOffset = m_SwayTarget = m_SwayVel = Vector3.zero;
+        m_NextSway = 0f;
         SetEyeLife(1f);
         if (room != null)
             room.BeamDanger = 0f;
@@ -1235,6 +1297,8 @@ public class Basilisk : MonoBehaviour
                     continue;                                   // not the same hole twice in a row
                 if (PlayerBlocksSlot(slot) || TailBlocksSlot(slot))
                     continue;
+                if (pass < 2 && FirstGraceOn && IsLeftHole(slot))
+                    continue;                                   // stage 7: not on the shield's side while the player is still getting started
                 if (fire && pass < 2 && FireBlockedFrom(slot))
                     continue;
                 float weight = 1f;
@@ -1813,6 +1877,39 @@ public class Basilisk : MonoBehaviour
             m_HintAt = Time.time + 7f;       // stage 4c: the "look at the water" hint, if nothing dangerous taught it first
     }
 
+    /// <summary>
+    /// Stage 7: while the shield is being aimed at the eyes, the head glides to new places around its final spot (sideways, up and down), so the player
+    /// has to follow it with the wand. Never in the other phases; frozen once the petrification has started; small enough to stay inside the hole.
+    /// </summary>
+    Vector3 FinaleSway(float dt)
+    {
+        bool want = finaleSway && ShieldMode && shield != null && shield.IsAiming && m_Slot == FinalSlot && m_Phase == 1;
+        if (want && !m_Petrifying)
+        {
+            if (Time.time >= m_NextSway)
+            {
+                m_NextSway = Time.time + Random.Range(Mathf.Min(finaleSwayInterval.x, finaleSwayInterval.y), Mathf.Max(finaleSwayInterval.x, finaleSwayInterval.y));
+                // a new place on the other side of the middle than the last one most of the time: a real move, not a wiggle
+                float sx = Random.Range(0.45f, 1f) * (Random.value < 0.65f ? -Mathf.Sign(m_SwayTarget.x == 0f ? Random.value - 0.5f : m_SwayTarget.x) : Mathf.Sign(Random.value - 0.5f));
+                float sy = Random.Range(-1f, 1f);
+                m_SwayTarget = new Vector3(sx * finaleSwayRange.x, sy * finaleSwayRange.y, 0f);
+            }
+        }
+        else if (!m_Petrifying)
+        {
+            m_SwayTarget = Vector3.zero;
+        }
+        else
+        {
+            m_SwayTarget = m_SwayOffset;                 // petrifying: stay where it is
+        }
+        if (m_SwayOffset.sqrMagnitude > 0.00001f || m_SwayTarget.sqrMagnitude > 0.00001f)
+            m_SwayOffset = Vector3.SmoothDamp(m_SwayOffset, m_SwayTarget, ref m_SwayVel, Mathf.Max(0.1f, finaleSwaySmooth), 4f, dt);
+        // along the final wall: "right" of the room (the head looks into the room from the back wall)
+        Transform rt = room != null ? room.transform : transform;
+        return rt.right * m_SwayOffset.x + Vector3.up * m_SwayOffset.y;
+    }
+
     void UpdateSlots(float dt)
     {
         bool shieldMode = ShieldMode;
@@ -1859,7 +1956,7 @@ public class Basilisk : MonoBehaviour
                 break;
             }
             case 1:
-                MoveHead(LoomPosition(ReachPosition(m_Reach)), dt);
+                MoveHead(LoomPosition(ReachPosition(m_Reach)) + FinaleSway(dt), dt);
                 if (shieldMode)
                 {
                     m_PhaseTimer = 0f;           // stays out for the ending
@@ -2068,7 +2165,7 @@ public class Basilisk : MonoBehaviour
             return false;
         Vector3 flat = player - room.startPoint.position;
         flat.y = 0f;
-        return flat.magnitude < safeSpawnRadius;
+        return flat.magnitude < safeSpawnRadius + (m_FirstGrace ? Mathf.Max(0f, extraStartRadius) : 0f);
     }
 
     /// <summary>

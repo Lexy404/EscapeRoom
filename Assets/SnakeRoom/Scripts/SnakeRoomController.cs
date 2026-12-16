@@ -240,7 +240,7 @@ public class SnakeRoomController : MonoBehaviour
             m_HeadSeenThisWake = false;
             // Stage 6d: a tail pass that started BEFORE the wake-up (the player was slow with Lumos) must not cross the statue while the head comes out
             if (tailPass != null && tailPass.IsPlaying)
-                tailPass.Stop();
+                tailPass.Withdraw();         // stage 7: it slides quickly into the nearest hole (before: it vanished on the spot)
             BasiliskWoke?.Invoke();
         }
         m_WasAwake = awakeNow;
@@ -263,7 +263,7 @@ public class SnakeRoomController : MonoBehaviour
         // Stage 6f: the tail must not cross between the player and the pedestal while the shield is being aimed.
         bool shieldStands = shield != null && shield.IsPlaced;
         if (shieldStands && !tailWhileShieldStands && tailPass != null && tailPass.IsPlaying)
-            tailPass.Stop();
+            tailPass.Withdraw();             // stage 7: same here
         if (!holdTail && !basilisk.IsEnding && (!shieldStands || tailWhileShieldStands))
         {
             m_TailTimer += Time.deltaTime;

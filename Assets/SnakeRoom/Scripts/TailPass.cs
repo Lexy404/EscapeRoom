@@ -490,8 +490,42 @@ public class TailPass : MonoBehaviour
     // ---------------------------------------------------------------- playing
 
     /// <summary>Starts a pass (a random direction). False = not now (it is already moving).</summary>
+    // ---------------------------------------------------------------- stage 7: leaving quickly instead of vanishing
+
+    [Header("Stage 7 - leaving quickly")]
+    [Tooltip("When the tail has to get out of the way (the snake wakes up, or the shield was placed) it slides into the nearest hole this many times faster instead of disappearing on the spot.")]
+    public float withdrawSpeedMultiplier = 3.2f;
+    bool m_Withdrawing;
+
+    /// <summary>True while the tail is hurrying out of the room (stage 7).</summary>
+    public bool IsWithdrawing => m_Playing && m_Withdrawing;
+
+    /// <summary>
+    /// Stage 7: instead of Stop() (the tail vanished in the middle of the room), the tail picks the way out that is shorter (on along the route, or back
+    /// the way it came) and slides there much faster. The normal end of a pass then closes the hatch and switches it off, inside the wall.
+    /// </summary>
+    public void Withdraw()
+    {
+        if (!m_Playing)
+            return;
+        if (m_Withdrawing)
+            return;
+        if (m_Parts == null || m_Parts.Length == 0)
+        {
+            End();
+            return;
+        }
+        float lastPart = m_S - (m_Parts.Length - 1) * partSpacing;
+        float toEnd = Mathf.Max(0f, Mathf.Min(m_Length + 1f, m_EndS + 2.2f) - lastPart);       // metres until the whole tail is inside the exit hole
+        float toStart = Mathf.Max(0f, m_S + 0.5f);                                          // metres until the tip is back inside the entry hole
+        m_Dir = (m_Dir > 0f ? toEnd <= toStart * 1.6f : toEnd * 1.6f <= toStart) ? 1f : -1f;
+        m_Stall = 0f;
+        m_Withdrawing = true;
+    }
+
     public bool Play()
     {
+        m_Withdrawing = false;
         if (m_Playing || m_Parts == null || route == null || route.Length < 4)
             return false;
         BuildPath(Random.value < 0.5f);
@@ -544,8 +578,9 @@ public class TailPass : MonoBehaviour
             return;
         }
         float dt = Time.deltaTime;
-        float wanted = speed * speedScale * m_Dir;
-        m_Velocity = Mathf.MoveTowards(m_Velocity, wanted, speed * 2f * dt);
+        float boost = m_Withdrawing ? Mathf.Max(1f, withdrawSpeedMultiplier) : 1f;      // stage 7: a withdrawing tail slides quickly into the nearest hole
+        float wanted = speed * speedScale * m_Dir * boost;
+        m_Velocity = Mathf.MoveTowards(m_Velocity, wanted, speed * 2f * boost * dt);
         float nextS = m_S + m_Velocity * dt;
         float nextWave = m_Wave + waveSpeed * dt;
         Place(nextS, nextWave, m_Next);
@@ -727,6 +762,7 @@ public class TailPass : MonoBehaviour
 
     void End()
     {
+        m_Withdrawing = false;
         m_Playing = false;
         m_Contact = 0f;
         m_Warned = false;

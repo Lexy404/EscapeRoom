@@ -424,34 +424,31 @@ public static class SnakeRoomSynth
     /// <summary>A short, warm resolution after the snake is defeated: a soft chord and a few bells. About 7 seconds.</summary>
     public static AudioClip Success()
     {
-        return Cached("success", () =>
+        // Stage 7: short (2.8 s, it was 7 s) and calm, not cheerful: a soft D-minor pad that fades out and one low bell.
+        return Cached("success7", () =>
         {
-            int n = (int)(7.0f * Rate);
+            int n = (int)(2.8f * Rate);
             var d = new float[n];
-            float[] chord = { 146.83f, 220f, 293.66f, 369.99f, 440f };           // D3 A3 D4 F#4 A4: D major, open and calm
+            float[] chord = { 146.83f, 220f, 293.66f, 349.23f };                 // D3 A3 D4 F4: D minor
             for (int i = 0; i < n; i++)
             {
                 float t = (float)i / Rate;
-                float env = Mathf.Clamp01(t / 1.4f) * Mathf.Clamp01((6.6f - t) / 2.6f);
+                float env = Mathf.Clamp01(t / 0.6f) * Mathf.Clamp01((2.6f - t) / 1.4f);
                 float s = 0f;
                 for (int k = 0; k < chord.Length; k++)
                     s += Mathf.Sin(TwoPi * chord[k] * t) * 0.16f + Mathf.Sin(TwoPi * chord[k] * 1.003f * t) * 0.1f;
                 d[i] = s * env * env;
             }
-            float[] bells = { 587.33f, 739.99f, 880f, 1174.66f, 880f, 739.99f };
-            float[] when = { 0.7f, 1.25f, 1.8f, 2.4f, 3.2f, 4.0f };
-            for (int k = 0; k < bells.Length; k++)
+            const float bell = 440f;                                              // one low A4 bell
+            int at = (int)(0.3f * Rate);
+            for (int i = 0; i < (int)(1.8f * Rate) && at + i < n; i++)
             {
-                int at = (int)(when[k] * Rate);
-                for (int i = 0; i < (int)(2.6f * Rate) && at + i < n; i++)
-                {
-                    float t = (float)i / Rate;
-                    float e = Mathf.Clamp01(t / 0.005f) * Mathf.Exp(-t * 2.0f);
-                    d[at + i] += (Mathf.Sin(TwoPi * bells[k] * t) + 0.35f * Mathf.Sin(TwoPi * bells[k] * 2.01f * t) + 0.15f * Mathf.Sin(TwoPi * bells[k] * 3.97f * t)) * e * 0.22f;
-                }
+                float t = (float)i / Rate;
+                float e = Mathf.Clamp01(t / 0.005f) * Mathf.Exp(-t * 2.4f);
+                d[at + i] += (Mathf.Sin(TwoPi * bell * t) + 0.35f * Mathf.Sin(TwoPi * bell * 2.01f * t) + 0.15f * Mathf.Sin(TwoPi * bell * 3.97f * t)) * e * 0.2f;
             }
-            Echo(d, new[] { 0.27f, 0.53f, 0.9f }, new[] { 0.3f, 0.2f, 0.12f });
-            return Finish("SR_Success", d, 0.7f);
+            Echo(d, new[] { 0.27f, 0.53f }, new[] { 0.25f, 0.15f });
+            return Finish("SR_Success", d, 0.6f);
         });
     }
 

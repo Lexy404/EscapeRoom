@@ -152,6 +152,16 @@ public static class SnakeRoomUtil
             room.basilisk.RevealPlayer();
 
         Debug.Log("[SnakeRoom] cast " + spellId);
+        // stage 7: a Leviosa while the shield hangs on the wand is always meant for it (it lets it go)
+        if (spellId == "leviosa")
+        {
+            foreach (var candidate in SpellTarget.All)
+                if (candidate is ShieldTarget hanging && hanging.IsCarried)
+                {
+                    hanging.OnSpell(spellId);
+                    return;
+                }
+        }
         var target = FindTarget(aimOrigin, aimDirection, spellId);
         if (target != null)
             target.OnSpell(spellId);

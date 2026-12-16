@@ -21,9 +21,9 @@ public class SnakeRoomStage6g : MonoBehaviour
 
     [Header("2. Victory sound")]
     public bool victorySound = true;
-    [Range(0f, 1f)] public float victoryVolume = 0.85f;
+    [Range(0f, 1f)] public float victoryVolume = 0.6f;
     [Tooltip("Seconds after the petrification starts.")]
-    public float victoryDelay = 0.8f;
+    public float victoryDelay = 0.4f;
 
     [Header("3. Faster messages (values written into SnakeRoomQuests when the game starts)")]
     public bool fasterMessages = true;
@@ -178,7 +178,10 @@ public class SnakeRoomStage6gBoot : MonoBehaviour
     }
 }
 
-/// <summary>The victory piece, calculated sample by sample (about 4 seconds, mono, 32 kHz: small and quick to make).</summary>
+/// <summary>
+/// The victory piece, calculated sample by sample. Stage 7: much shorter (about 2 s, it was 4.2 s) and calmer: a soft D-minor pad, a low "thump" and two slow
+/// bells (D then A) instead of the bright, happy D-major "ta-da" with sparkles. Mono, 32 kHz: small and quick to make.
+/// </summary>
 public static class SnakeRoomVictoryClip
 {
     const int Rate = 32000;
@@ -186,50 +189,44 @@ public static class SnakeRoomVictoryClip
 
     public static AudioClip Build()
     {
-        float seconds = 4.2f;
+        float seconds = 2.1f;
         int n = (int)(seconds * Rate);
         var d = new float[n];
 
-        // 1. a bright rising arpeggio (D major): D5 F#5 A5 D6, then a high A5 to land on
-        float[] arp = { 587.33f, 739.99f, 880f, 1174.66f, 1479.98f };
-        float[] arpAt = { 0.00f, 0.13f, 0.26f, 0.39f, 0.60f };
-        for (int k = 0; k < arp.Length; k++)
-            Bell(d, arpAt[k], arp[k], 0.30f, 2.1f, 1.6f);
+        // 1. a low thump at the start (the stone settling)
+        for (int i = 0; i < n && i < Rate; i++)
+        {
+            float t = (float)i / Rate;
+            d[i] += Mathf.Sin(TwoPi * 73.4f * t) * Mathf.Exp(-t * 6f) * 0.5f;
+        }
 
-        // 2. a warm, wide chord that swells right after the arpeggio and rings out
-        float[] chord = { 146.83f, 220f, 293.66f, 369.99f, 440f, 587.33f };
+        // 2. a soft pad (D minor: D3 A3 D4 F4), swelling in and fading out
+        float[] pad = { 146.83f, 220f, 293.66f, 349.23f };
         for (int i = 0; i < n; i++)
         {
             float t = (float)i / Rate;
-            float env = Mathf.Clamp01((t - 0.35f) / 0.25f) * Mathf.Exp(-(t - 0.35f) * 0.9f);
-            if (env <= 0f) continue;
-            float s = 0f;
-            for (int k = 0; k < chord.Length; k++)
-                s += Mathf.Sin(TwoPi * chord[k] * t) + 0.6f * Mathf.Sin(TwoPi * chord[k] * 1.004f * t);
-            d[i] += s * env * 0.045f;
+            float env = Mathf.Clamp01(t / 0.35f) * Mathf.Exp(-Mathf.Max(0f, t - 0.35f) * 1.7f);
+            if (env <= 0.001f) continue;
+            float sum = 0f;
+            for (int k = 0; k < pad.Length; k++)
+                sum += Mathf.Sin(TwoPi * pad[k] * t) + 0.5f * Mathf.Sin(TwoPi * pad[k] * 1.003f * t);
+            d[i] += sum * env * 0.05f;
         }
 
-        // 3. sparkles: small bells on a major pentatonic scale, thinning out
-        var r = new System.Random(77);
-        float[] scale = { 1174.66f, 1318.51f, 1479.98f, 1760f, 1975.53f, 2349.32f };
-        for (int e = 0; e < 16; e++)
-        {
-            float at = 0.7f + 2.4f * Mathf.Pow((float)r.NextDouble(), 1.3f);
-            float f = scale[r.Next(scale.Length)];
-            Bell(d, at, f, 0.10f + 0.06f * (float)r.NextDouble(), 3.2f, 0.8f);
-        }
+        // 3. two slow bells: D5, then A5
+        Bell(d, 0.00f, 587.33f, 0.26f, 2.4f, 1.3f);
+        Bell(d, 0.42f, 880f, 0.20f, 2.6f, 1.2f);
 
-        // 4. a soft echo, then normalise (peak 0.8) and fade the very end
-        Echo(d, 0.23f, 0.28f);
-        Echo(d, 0.47f, 0.16f);
+        // 4. a little echo, then normalise (peak 0.7) and fade the end
+        Echo(d, 0.19f, 0.22f);
         float peak = 0.0001f;
         for (int i = 0; i < n; i++)
             peak = Mathf.Max(peak, Mathf.Abs(d[i]));
-        float g = 0.8f / peak;
+        float g = 0.7f / peak;
         for (int i = 0; i < n; i++)
         {
             float t = (float)i / Rate;
-            d[i] *= g * Mathf.Clamp01((seconds - t) / 0.5f);
+            d[i] *= g * Mathf.Clamp01((seconds - t) / 0.6f);
         }
         var clip = AudioClip.Create("SR_Victory", n, 1, Rate, false);
         clip.SetData(d, 0);
@@ -240,12 +237,12 @@ public static class SnakeRoomVictoryClip
     static void Bell(float[] d, float at, float freq, float amp, float decay, float lengthSeconds)
     {
         int start = (int)(at * Rate);
-        int len = (int)((lengthSeconds + 1.2f) * Rate);
+        int len = (int)((lengthSeconds + 0.6f) * Rate);
         for (int i = 0; i < len && start + i < d.Length; i++)
         {
             float t = (float)i / Rate;
-            float e = Mathf.Clamp01(t / 0.004f) * Mathf.Exp(-t * decay);
-            float s = Mathf.Sin(TwoPi * freq * t) + 0.35f * Mathf.Sin(TwoPi * freq * 2.01f * t) + 0.15f * Mathf.Sin(TwoPi * freq * 3.97f * t);
+            float e = Mathf.Clamp01(t / 0.006f) * Mathf.Exp(-t * decay);
+            float s = Mathf.Sin(TwoPi * freq * t) + 0.3f * Mathf.Sin(TwoPi * freq * 2.01f * t) + 0.1f * Mathf.Sin(TwoPi * freq * 3.97f * t);
             d[start + i] += s * e * amp;
         }
     }
