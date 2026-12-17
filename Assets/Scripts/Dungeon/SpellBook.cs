@@ -74,6 +74,13 @@ public class SpellBook : MonoBehaviour
     public bool IsLearned { get; private set; }
     public event System.Action Learned;
 
+    /// <summary>It cannot be used yet, e.g. it is walled in (<see cref="HiddenBook"/>): touching and pointing do nothing.</summary>
+    public bool Locked { get; set; }
+    /// <summary>How much its cover glimmers while it is locked (0..1).</summary>
+    public float LockedGlow { get; set; }
+    /// <summary>A hand or the wand is on it.</summary>
+    public bool IsTouchedNow => IsTouched(Wand.Instance != null ? Wand.Instance.Tip : null);
+
     void Awake()
     {
         m_Block = new MaterialPropertyBlock();
@@ -108,7 +115,9 @@ public class SpellBook : MonoBehaviour
 
     void Update()
     {
-        if (!m_Started)
+        if (!m_Started && Locked)
+            m_Glow = Mathf.MoveTowards(m_Glow, LockedGlow, Time.deltaTime * 1.5f);
+        else if (!m_Started)
             WaitForWand();
         SetGlow();
     }

@@ -121,7 +121,7 @@ public class Room1Story : MonoBehaviour
         WatchSnares();
         // The rest can wait until the player has nothing else to read.
         var hud = GameHUD.Instance;
-        if (!m_Awake || hud == null || hud.IsShowingMessage || m_Steps.Count > 0 || !InDungeon || crystals.IsSolved)
+        if (!m_Awake || hud == null || hud.IsShowingMessage || m_Steps.Count > 0 || !InDungeon || crystals.IsSolved || book.IsLearned)
             return;
         WatchSkin();
         WatchStuck();

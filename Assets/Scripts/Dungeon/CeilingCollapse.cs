@@ -38,6 +38,10 @@ public class CeilingCollapse : MonoBehaviour
     [SerializeField] private Collider keepOut;
     [SerializeField] private ParticleSystem dust;
     [SerializeField] private ParticleSystem chips;
+    [Tooltip("Emitted around every piece the moment it slams down; hangs in the air after the last one.")]
+    [SerializeField] private ParticleSystem impactDust;
+    [Tooltip("The slams: the sound of the player's own landing, with breaking rock in it, and louder.")]
+    [SerializeField] private AudioClip[] slams;
 
     [Tooltip("It starts when the player's head is in here (local). Ends short of the stones: nobody leaning in gets hit.")]
     [SerializeField] private Bounds near = new Bounds(new Vector3(0f, 1.3f, 7.2f), new Vector3(1.6f, 2.6f, 0.4f));
@@ -59,12 +63,18 @@ public class CeilingCollapse : MonoBehaviour
     [Tooltip("A stone rocks this long after it lands.")]
     [SerializeField] private float settleSeconds = 0.35f;
     [SerializeField, Range(0f, 1f)] private float volume = 1f;
+    [Tooltip("The roar under the slams: quieter than they are, or they drown in it.")]
+    [SerializeField, Range(0f, 1f)] private float roarVolume = 0.5f;
+    [Tooltip("Puffs of dust per piece. Big see-through puffs close to the eyes are dear on the Quest.")]
+    [SerializeField] private int puffsPerPiece = 5;
 
     const float Gravity = 9.81f;
 
     AudioSource m_Audio;
     AudioClip m_Collapse, m_Crack;
-    readonly AudioClip[] m_Impacts = new AudioClip[2];
+    // Each slam has a source of its own: the next one pushes the ones still ringing down, so together they do not clip.
+    readonly AudioSource[] m_Slams = new AudioSource[4];
+    int m_Slam;
     readonly List<LocomotionProvider> m_Stopped = new List<LocomotionProvider>();
 
     public bool HasFallen { get; private set; }
@@ -84,8 +94,16 @@ public class CeilingCollapse : MonoBehaviour
         // Made now, not when it falls: making them takes a moment.
         m_Crack = DungeonSounds.StoneCrack(8);
         m_Collapse = DungeonSounds.Collapse(2.6f, 9);
-        m_Impacts[0] = DungeonSounds.Thud(false, 14);
-        m_Impacts[1] = DungeonSounds.Thud(false, 15);
+        for (int i = 0; i < m_Slams.Length; i++)
+        {
+            var source = m_Slams[i] = gameObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 0.3f; // mostly all around, like the player's own landing
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 6f;
+            source.maxDistance = 30f;
+            source.priority = 10;
+        }
         wall.Opened += OnOpened;
     }
 
@@ -128,7 +146,7 @@ public class CeilingCollapse : MonoBehaviour
         StopWalking(); // not at the crack: until now they were still coming closer
         intact.SetActive(false);
         broken.SetActive(true);
-        m_Audio.PlayOneShot(m_Collapse, volume);
+        m_Audio.PlayOneShot(m_Collapse, volume * roarVolume);
         dust.Play();
         chips.Emit(18);
 
@@ -150,6 +168,7 @@ public class CeilingCollapse : MonoBehaviour
         }
         for (float t = 0f; t < end; t += Time.deltaTime)
         {
+            Duck();
             for (int i = 0; i < count; i++)
             {
                 float time = t - pieces[i].delay, fall = FallSeconds(i);
@@ -159,8 +178,7 @@ public class CeilingCollapse : MonoBehaviour
                     if (!landed[i])
                     {
                         landed[i] = true;
-                        m_Audio.PlayOneShot(m_Impacts[i % 2], volume);
-                        Shake(0.6f, 0.12f);
+                        Slam(i, to[i]);
                     }
                     // A short hop, then it lies still.
                     float s = Mathf.Clamp01((time - fall) / settleSeconds);
@@ -203,6 +221,43 @@ public class CeilingCollapse : MonoBehaviour
             yield return wait;
         IsCleared = true;
         keepOut.enabled = false;
+    }
+
+    /// <summary>A piece hits the floor or the pile: the blow, dust thrown out all around it, chips.</summary>
+    void Slam(int piece, Vector3 at)
+    {
+        m_Slam = (m_Slam + 1) % m_Slams.Length;
+        var source = m_Slams[m_Slam];
+        source.clip = slams[piece % slams.Length];
+        source.pitch = 0.9f + 0.05f * (piece * 3 % 5); // no two alike
+        source.volume = volume;
+        source.Play();
+        Shake(1f, 0.2f);
+
+        var puff = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+        for (int i = 0; i < puffsPerPiece; i++)
+        {
+            float a = (i + Random.value) / puffsPerPiece * 2f * Mathf.PI;
+            var outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            puff.position = transform.TransformPoint(at + outward * Random.Range(0.3f, 0.6f) + Vector3.up * Random.Range(-0.1f, 0.15f));
+            puff.velocity = transform.TransformDirection(outward * Random.Range(0.25f, 0.6f) + Vector3.up * Random.Range(0.1f, 0.35f));
+            impactDust.Emit(puff, 1);
+        }
+        var chip = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+        for (int i = 0; i < 4; i++)
+        {
+            var aside = Random.insideUnitCircle.normalized;
+            chip.position = transform.TransformPoint(at + new Vector3(aside.x, 0.1f, aside.y) * 0.5f);
+            chip.velocity = transform.TransformDirection(new Vector3(aside.x * 1.2f, Random.Range(1.2f, 2.4f), aside.y * 1.2f));
+            chips.Emit(chip, 1);
+        }
+    }
+
+    void Duck()
+    {
+        for (int i = 0; i < m_Slams.Length; i++)
+            if (i != m_Slam)
+                m_Slams[i].volume = Mathf.MoveTowards(m_Slams[i].volume, volume * 0.3f, volume * Time.deltaTime / 0.08f);
     }
 
     /// <summary>Stones lying low do not count: the player steps over them. Layer 2 is the player and the barriers.</summary>

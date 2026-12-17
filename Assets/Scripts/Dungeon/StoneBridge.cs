@@ -4,7 +4,8 @@ using UnityEngine;
 /// <summary>
 /// The broken bridge over the pit: its piers still stand, and the pieces of the ceiling that came down in the passage
 /// (<see cref="CeilingCollapse"/>) fit on them. The player carries a piece with Wingardium Leviosa; its outline glimmers
-/// over the nearest free place, and close to it the piece slips out of the spell, settles on the piers and stays there.
+/// over the nearest free place, and close to it the piece slips out of the spell and settles on the piers. Until the
+/// bridge is right it can be lifted off again and put elsewhere, unless the player stands on it.
 /// Any piece fits any place, but four of them bear the symbols of room 1 in invisible ink (<see cref="HiddenRune"/>) and
 /// belong on the bridge in the order of room 1, counted from the near edge. Nothing tells a wrong piece until the player
 /// steps on it: it throws them back, and all the pieces come flying after them, to where they lay when the player first
@@ -38,6 +39,11 @@ public class StoneBridge : MonoBehaviour
         [Tooltip("What it bursts into when stepped on (switched off, at the same place); none = it stays whole.")]
         public GameObject shards;
         [System.NonSerialized] public bool busy;      // settling or on its way back
+        [System.NonSerialized] public Place place;     // where it lies on the bridge
+        [System.NonSerialized] public float settledAt;
+        // Lifted off this place: it must not snap right back while it is carried away.
+        [System.NonSerialized] public Place left;
+        [System.NonSerialized] public float leftAt;
         [System.NonSerialized] public Vector3 landing; // where it is going back to (local)
         // Where it lay when the player first walked into the hall (local).
         [System.NonSerialized] public Vector3 home;
@@ -67,6 +73,8 @@ public class StoneBridge : MonoBehaviour
     [SerializeField] private float hover = 0.18f;
     [SerializeField] private float glideSeconds = 0.55f;
     [SerializeField] private float dropSeconds = 0.16f;
+    [Tooltip("It can be lifted off again this long after it has settled: a late press of the trigger must not pull it up at once (s).")]
+    [SerializeField] private float liftAgainAfter = 1f;
 
     [Header("A step on a wrong piece")]
     [Tooltip("The player has entered the hall once their head is beyond this z (local).")]
@@ -114,6 +122,7 @@ public class StoneBridge : MonoBehaviour
     float m_Glow, m_Stepped;
     int m_Moving; // pieces settling or on their way back
     bool m_Entered, m_Throwing;
+    Place m_StandsOn;
     IntroSequence m_Sequence;
 
     /// <summary>How many slabs lie in their places.</summary>
@@ -127,6 +136,8 @@ public class StoneBridge : MonoBehaviour
     /// <summary>Raised each time a slab has settled.</summary>
     public event System.Action SlabPlaced;
     public event System.Action Solved;
+    /// <summary>Raised when the player steps onto a piece that lies where it belongs; the number of the place, 0 = the nearest.</summary>
+    public event System.Action<int> SteppedOnRight;
 
     void Awake()
     {
@@ -148,6 +159,11 @@ public class StoneBridge : MonoBehaviour
         outline.enabled = false;
         foreach (var place in places)
             place.deck.enabled = false;
+        foreach (var slab in slabs)
+        {
+            var lifted = slab;
+            slab.stone.Lifted += _ => TakeOff(lifted);
+        }
     }
 
     void Update()
@@ -163,16 +179,22 @@ public class StoneBridge : MonoBehaviour
             StartCoroutine(trap.slab.shards != null ? GiveWay(trap) : ThrowBack(trap));
             return;
         }
+        WatchSteps();
+        foreach (var place in places)
+            if (place.slab != null && !place.slab.busy)
+                place.slab.stone.CanLift = !IsSolved && Time.time - place.slab.settledAt > liftAgainAfter && !IsOver(place, Head, 0.15f);
         Place wanted = null;
         Slab carried = null;
         float brightness = 0f;
         foreach (var slab in slabs)
         {
             var stone = slab.stone;
-            if (slab.busy || !stone.isActiveAndEnabled || !stone.CanLift)
+            if (slab.busy || slab.place != null || !stone.isActiveAndEnabled || !stone.CanLift)
                 continue; // the ceiling has not come down yet, or it lies in its place
             var place = NearestFree(stone, out float distance, out float height);
-            if (place != null && height > catchHeight.x && height < catchHeight.y)
+            if (slab.left != null)
+                Leave(slab);
+            if (place != null && place != slab.left && height > catchHeight.x && height < catchHeight.y)
             {
                 var speed = stone.Body.linearVelocity;
                 speed.y = 0f;
@@ -195,6 +217,63 @@ public class StoneBridge : MonoBehaviour
                 StartCoroutine(Return(slab));
         }
         ShowOutline(wanted, carried, brightness);
+    }
+
+    /// <summary>The spell has lifted a piece off the bridge: its place is empty again.</summary>
+    void TakeOff(Slab slab)
+    {
+        var place = slab.place;
+        if (place == null || slab.busy)
+            return;
+        slab.place = null;
+        place.slab = null;
+        place.deck.enabled = false;
+        Placed--;
+        slab.left = place;
+        slab.leftAt = Time.time;
+        var body = slab.stone.Body;
+        body.isKinematic = false;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
+        body.detectCollisions = false; // until it is clear of the piers it rested on
+        m_Audio.transform.position = place.point.position;
+        m_Audio.PlayOneShot(m_Clunk, 0.4f);
+        Puff(place.point.position, 2);
+    }
+
+    void Leave(Slab slab)
+    {
+        var offset = slab.stone.Body.position - slab.left.point.position;
+        float flat = new Vector2(offset.x, offset.z).magnitude;
+        bool carried = slab.stone.IsCarried;
+        if (!carried || offset.y > 0.22f || Time.time - slab.leftAt > 0.8f)
+            slab.stone.Body.detectCollisions = true;
+        if (!carried || flat > catchDistance + 0.15f)
+            slab.left = null; // let go of right here it settles again
+    }
+
+    bool IsOver(Place place, Vector3 head, float margin)
+    {
+        var at = transform.InverseTransformPoint(place.deck.transform.position);
+        return Mathf.Abs(head.x - at.x) < SlabSize * 0.5f + margin && Mathf.Abs(head.z - at.z) < SlabSize * 0.5f + margin;
+    }
+
+    void WatchSteps()
+    {
+        var head = Head;
+        Place on = null;
+        int number = 0;
+        if (head.y > 0.3f && (m_Sequence == null || m_Sequence.InDungeon))
+            for (int i = 0; i < places.Length; i++)
+                if (places[i].slab != null && !places[i].slab.busy && places[i].slab.belongs == i && IsOver(places[i], head, -0.15f))
+                {
+                    on = places[i];
+                    number = i;
+                }
+        if (on == m_StandsOn)
+            return;
+        m_StandsOn = on;
+        if (on != null)
+            SteppedOnRight?.Invoke(number);
     }
 
     bool IsLost(Levitatable stone)
@@ -259,6 +338,9 @@ public class StoneBridge : MonoBehaviour
     IEnumerator Settle(Slab slab, Place place)
     {
         place.slab = slab;
+        slab.place = place;
+        slab.left = null;
+        slab.stone.Body.detectCollisions = true;
         m_Moving++;
         yield return Take(slab);
 
@@ -290,6 +372,8 @@ public class StoneBridge : MonoBehaviour
         place.deck.enabled = true;
         Placed++;
         m_Moving--;
+        slab.busy = false;
+        slab.settledAt = Time.time;
         SlabPlaced?.Invoke();
         for (int i = 0; i < places.Length; i++)
             if (places[i].slab == null || places[i].slab.belongs != i)
@@ -314,7 +398,7 @@ public class StoneBridge : MonoBehaviour
         foreach (var slab in slabs)
         {
             var stone = slab.stone;
-            if (slab.homeKept || slab.busy || !stone.isActiveAndEnabled || !stone.CanLift || stone.IsCarried
+            if (slab.homeKept || slab.busy || slab.place != null || !stone.isActiveAndEnabled || !stone.CanLift || stone.IsCarried
                 || stone.Body.linearVelocity.sqrMagnitude > 0.0025f || stone.Body.angularVelocity.sqrMagnitude > 0.01f)
                 continue;
             slab.home = transform.InverseTransformPoint(stone.transform.position);
@@ -415,6 +499,8 @@ public class StoneBridge : MonoBehaviour
             place.slab = null;
             place.deck.enabled = false;
         }
+        foreach (var slab in slabs)
+            slab.place = slab.left = null;
         Placed = 0;
         Physics.SyncTransforms();
         foreach (var slab in fliers)
@@ -448,6 +534,7 @@ public class StoneBridge : MonoBehaviour
         m_Stepped = 0f;
         Burst++;
         yield return Shatter(trap.slab);
+        trap.slab.place = null;
         trap.slab = null;
         trap.deck.enabled = false;
         Placed--;

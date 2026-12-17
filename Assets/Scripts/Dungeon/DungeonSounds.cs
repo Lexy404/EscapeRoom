@@ -429,6 +429,89 @@ public static class DungeonSounds
         return FinishLoop("DungeonHum", data, 2, 0.8f);
     }
 
+    /// <summary>Wind in a deep pit (mono loop): breath-like gusts through a few hollow resonances, as over the neck of a huge bottle.</summary>
+    public static AudioClip PitWind(float seconds, int seed)
+    {
+        var rng = new System.Random(seed);
+        int n = (int)(seconds * LoopRate), cross = LoopRate;
+        var raw = new float[n + cross];
+        float[] centre = { 170f, 260f, 430f }, level = { 1f, 0.8f, 0.35f };
+        for (int band = 0; band < centre.Length; band++)
+        {
+            float low = 0f, mid = 0f, phase = (float)rng.NextDouble() * 6.283f;
+            for (int i = 0; i < raw.Length; i++)
+            {
+                float t = 6.2832f * i / n; // whole swells per loop
+                float f = 2f * Mathf.Sin(Mathf.PI * centre[band] * (1f + 0.12f * Mathf.Sin(t * 2f + phase)) / LoopRate);
+                low += f * mid;
+                float high = ((float)rng.NextDouble() * 2f - 1f) - low - 0.09f * mid;
+                mid += f * high;
+                float gust = 0.35f + 0.65f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(t * (1 + band) + phase), 2f);
+                raw[i] += mid * f * gust * level[band];
+            }
+        }
+        var data = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float k = Mathf.Clamp01((float)i / cross) * Mathf.PI * 0.5f;
+            data[i] = i < cross ? raw[i] * Mathf.Sin(k) + raw[n + i] * Mathf.Cos(k) : raw[i];
+        }
+        return FinishLoop("PitWind", data, 1, 0.8f);
+    }
+
+    /// <summary>Pebbles falling into the pit: they knock against its walls, each time further down, duller and quieter. No bottom is heard.</summary>
+    public static AudioClip PebblesDown(int seed)
+    {
+        var rng = new System.Random(seed);
+        var data = new float[(int)(3.4f * Rate)];
+        for (int pebble = 0; pebble < 3; pebble++)
+        {
+            float at = 0.02f + pebble * 0.13f, gap = 0.3f + 0.15f * (float)rng.NextDouble();
+            float pitch = 900f + 900f * (float)rng.NextDouble(), loud = 1f - pebble * 0.25f;
+            for (int knock = 0; knock < 7 && at < 2.6f; knock++)
+            {
+                float depth = at / 2.6f, dull = Mathf.Lerp(0.5f, 0.1f, depth), lp = 0f, f = pitch * (0.85f + 0.3f * (float)rng.NextDouble());
+                int start = (int)(at * Rate);
+                for (int i = 0; i < Rate / 12 && start + i < data.Length; i++)
+                {
+                    float t = (float)i / Rate;
+                    lp += ((float)rng.NextDouble() * 2f - 1f - lp) * dull;
+                    data[start + i] += (lp + 0.35f * Mathf.Sin(6.2832f * f * t) * (1f - depth)) * Mathf.Exp(-t * 110f) * loud * Mathf.Pow(1f - depth, 1.6f);
+                }
+                at += gap;
+                gap *= 0.72f + 0.35f * (float)rng.NextDouble();
+            }
+        }
+        CaveReverb(data, 0.6f, rng);
+        return Finish("PebblesDown", data, 0.7f);
+    }
+
+    /// <summary>Old iron under load, turning slowly: it sticks and slips, a dry creak that bends up and down.</summary>
+    public static AudioClip IronCreak(int seed)
+    {
+        var rng = new System.Random(seed);
+        float seconds = 0.9f + 0.5f * (float)rng.NextDouble();
+        var data = new float[(int)((seconds + 0.8f) * Rate)];
+        float[] partials = { 620f, 1130f, 1890f, 2750f }, level = { 1f, 0.7f, 0.4f, 0.2f };
+        float tune = 0.85f + 0.3f * (float)rng.NextDouble(), next = 0f;
+        while (next < seconds)
+        {
+            float k = next / seconds, push = Mathf.Sin(k * Mathf.PI);
+            float loud = push * (0.6f + 0.4f * (float)rng.NextDouble());
+            int start = (int)(next * Rate);
+            for (int i = 0; i < Rate / 25 && start + i < data.Length; i++)
+            {
+                float t = (float)i / Rate, v = 0f;
+                for (int p = 0; p < partials.Length; p++)
+                    v += Mathf.Sin(6.2832f * partials[p] * tune * (1f + 0.1f * push) * t) * level[p] * Mathf.Exp(-t * (90f + 45f * p));
+                data[start + i] += v * loud;
+            }
+            next += 1f / Mathf.Lerp(28f, 85f, push) * (0.85f + 0.3f * (float)rng.NextDouble()); // each slip
+        }
+        CaveReverb(data, 0.4f, rng);
+        return Finish("IronCreak", data, 0.6f);
+    }
+
     /// <summary>A torch burning (mono loop): a soft, breathing rush of air and small crackles.</summary>
     public static AudioClip Fire(float seconds, int seed)
     {
