@@ -253,7 +253,7 @@ public class ShieldTarget : SpellTarget
             {
                 IsAiming = true;
                 HideMessage();                  // the reminder goes away; no more reminders after this
-                Say("הזיזו את המבט וכוונו אל עיני הנחש. הקרן תיצבע בזהב כשתפגעו, והחזיקו. אתם מוגנים בזמן הכיוון.", messageSeconds);
+                Say("אתם מוגנים! כוונו את המגן אל עיני הבסיליסק.", messageSeconds);
             }
             return;
         }

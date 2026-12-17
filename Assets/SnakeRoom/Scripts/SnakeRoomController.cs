@@ -263,6 +263,8 @@ public class SnakeRoomController : MonoBehaviour
             if (basilisk.HeadOut) { m_HeadSeenThisWake = true; m_TailTimer = 0f; }
             else holdTail = true;
         }
+        if (basilisk.IsAwake && basilisk.FirstShowHold)
+            holdTail = true;                 // stage 12: no tail in front of the first appearance
         if (holdTail)
             m_TailTimer = 0f;
         // Stage 8: the tail and the head belong to one body. When the head has just gone back into its hole, the tail comes soon after (the body is

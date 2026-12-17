@@ -84,6 +84,14 @@ public class Basilisk : MonoBehaviour
     [Tooltip("Colour of the glow at the wand while the player is given away.")]
     public Color revealGlowColor = new Color(0.55f, 0.5f, 0.35f);
 
+    [Header("Stage 12 - polish")]
+    [Tooltip("The FIRST appearance only: after the head is fully out, it stays out and moves around for this many seconds before the big instructions in the middle of the view appear (the tail does not start either). 0 = off.")]
+    public float firstShowSeconds = 5.5f;
+    [Tooltip("On = while the fire burns the snake stays at the hole it is in at that moment (it does not go back in and does not change holes) until the fire is out. The shield stage always has priority.")]
+    public bool lockHoleWhileFireBurns = true;
+    [Tooltip("On = when the shield is put on its stand and the snake is at another hole, it pulls back quickly WITHOUT looking at the shield first, and only then comes out of the statue.")]
+    public bool smoothShieldHandover = true;
+
     [Header("Personal space (VR)")]
     [Tooltip("The snake never comes closer than this (metres, measured flat) to the player's head; it pulls back into its hole instead.")]
     public float personalSpace = 1.3f;
@@ -381,6 +389,50 @@ public class Basilisk : MonoBehaviour
 
     public bool IsAwake => m_Awake;
 
+    // stage 12
+    bool m_FirstShowOn;
+    float m_FirstShowUntil = -1f, m_FirstShowGiveUp;
+    int m_FireLockSlot = -1;
+    bool m_CrawlPlayed, m_HandoverRetreat;
+
+    /// <summary>Stage 12: true during the first appearance's calm moment (the head is out and the big instructions + the tail wait).</summary>
+    public bool FirstShowHold
+    {
+        get
+        {
+            if (!m_FirstShowOn)
+                return false;
+            if (m_Stone || m_Petrifying || ShieldMode || FireBurns() || (room != null && room.IsDead))
+            {
+                m_FirstShowOn = false;
+                return false;
+            }
+            float end = m_FirstShowUntil > 0f ? m_FirstShowUntil : m_FirstShowGiveUp;     // (until the head is out; a safety limit if it never gets out)
+            if (Time.time >= end)
+            {
+                m_FirstShowOn = false;
+                return false;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>Stage 12: the fire burns and the snake keeps the hole it is in. The shield stage has priority (then this is false).</summary>
+    bool FireLocked => lockHoleWhileFireBurns && m_FireLockSlot >= 0 && m_FireLockSlot == m_Slot && !ShieldMode && !m_Petrifying && FireBurns();
+
+    void UpdateFireLock()
+    {
+        if (!lockHoleWhileFireBurns || ShieldMode || m_Petrifying || m_Stone || !FireBurns())
+        {
+            m_FireLockSlot = -1;
+            return;
+        }
+        // lit while the head is out: this hole stays. Lit while the head is coming out / the hatch is opening: it keeps this hole only if it can see the
+        // fire from it (else another hole is chosen, as before). Lit while it is going back / hidden: the next hole it comes out of is the one it keeps.
+        if (m_FireLockSlot < 0 && (m_Phase == 1 || ((m_Phase == 0 || m_Phase == 4) && !FireBlockedFrom(m_Slot))))
+            m_FireLockSlot = m_Slot;
+    }
+
     /// <summary>The snake has turned to stone (the room is solved).</summary>
     public bool IsStone => m_Stone;
 
@@ -636,6 +688,10 @@ public class Basilisk : MonoBehaviour
         m_LastAppearance = Appearance.Normal;
         m_SinceVertical = 5;
         ResetVerticalStats();
+        m_FireLockSlot = -1;
+        m_FirstShowOn = m_FirstGrace && firstShowSeconds > 0.01f;      // stage 12: the first wake-up only
+        m_FirstShowUntil = -1f;
+        m_FirstShowGiveUp = Time.time + 40f;
         StartAppearance(FirstSlot(), true);  // the first appearance is a plain one (stage 7: never from a hole on the shield's side)
         SnakeRoomSound.Play(head.position, 1f);
         Hiss(1.2f);
@@ -702,6 +758,10 @@ public class Basilisk : MonoBehaviour
         m_SwayOffset = m_SwayTarget = m_SwayVel = Vector3.zero;
         m_NextSway = 0f;
         m_FireLean = m_FireLeanLimit = 0f;
+        m_FirstShowOn = false;
+        m_FirstShowUntil = -1f;
+        m_FireLockSlot = -1;
+        m_HandoverRetreat = false;
         SetEyeLife(1f);
         if (room != null)
             room.BeamDanger = 0f;
@@ -801,11 +861,15 @@ public class Basilisk : MonoBehaviour
         // 1. Where does the snake want to look? Shield first, then fire, then its fixed sweep.
         Vector3 player = SnakeRoomUtil.PlayerHead();
         bool shieldMode = ShieldMode;
+        // stage 12: the shield stands but the head is still at another hole: it does not look at the shield now, it just pulls back (see UpdateSlots)
+        bool leaving = smoothShieldHandover && shieldMode && !m_Petrifying && m_Slot != FinalSlot;
         bool fireMode = !shieldMode && FireBurns();
         if (shieldMode || fireMode)
             m_Staring = false;
         Vector3 desired;
-        if (shieldMode)
+        if (leaving)
+            desired = head.position + (m_Axis.sqrMagnitude > 0.0001f ? m_Axis : head.forward) * 4f;       // straight out of the hole it is leaving
+        else if (shieldMode)
             desired = shield.transform.position;
         else if (fireMode)
             desired = fireBowl.lookPoint.position;
@@ -827,7 +891,7 @@ public class Basilisk : MonoBehaviour
         if (dir.sqrMagnitude < 0.0001f)
             dir = head.forward;
         dir.Normalize();
-        if (!shieldMode)
+        if (!shieldMode || leaving)
             dir = ClampHeadDirection(dir);      // stage 4f: no extreme twist of the head against the body
         head.rotation = StableLook(dir);
 
@@ -845,7 +909,7 @@ public class Basilisk : MonoBehaviour
         if (distracted)
             length = Mathf.Min(length, Vector3.Distance(eye, m_AimPoint));
         float armed = Mathf.Clamp01(m_Arm / Mathf.Max(0.05f, beamArmSeconds));      // the beams fade in after the head appears
-        if (headOut)
+        if (headOut && !leaving)
             DrawBeams(dir, length, shieldMode && m_ReflectTimer > 0f, distracted, armed, eye);
         else
             SetAllBeams(false);
@@ -1397,6 +1461,8 @@ public class Basilisk : MonoBehaviour
         int count = hidePoints.Length;
         if (ShieldMode)
             return PlayerBlocksSlot(FinalSlot) || TailBlocksSlot(FinalSlot) ? -1 : FinalSlot;      // (4d: the tail may pass in the ending too)
+        if (FireBurns() && lockHoleWhileFireBurns && m_FireLockSlot >= 0 && m_FireLockSlot < count)
+            return PlayerBlocksSlot(m_FireLockSlot) || TailBlocksSlot(m_FireLockSlot) ? -1 : m_FireLockSlot;      // stage 12: the kept hole (wait if it is blocked right now)
         bool fire = FireBurns();
         Vector3 player = SnakeRoomUtil.PlayerHead();
         HatchKind wantKind = ChooseWantedKind();
@@ -1679,7 +1745,7 @@ public class Basilisk : MonoBehaviour
         m_PhaseTimer = MoveDuration() * (1f - Mathf.Clamp01(outT));
     }
 
-    float MoveDuration() => m_Retreating ? Mathf.Max(0.1f, retreatSeconds) : m_MoveSec;
+    float MoveDuration() => m_Retreating ? Mathf.Max(0.1f, m_HandoverRetreat ? Mathf.Min(retreatSeconds, 0.9f) : retreatSeconds) : m_MoveSec;
 
     void MoveHead(Vector3 target, float dt)
     {
@@ -1986,6 +2052,11 @@ public class Basilisk : MonoBehaviour
             case Appearance.Lunge: stay = new Vector2(1.6f, 2.8f); firstStretch = 0.05f; break;
         }
         m_StayTarget = Random.Range(Mathf.Min(stay.x, stay.y), Mathf.Max(stay.x, stay.y));
+        if (m_FirstShowOn && m_FirstShowUntil < 0f)
+        {
+            m_FirstShowUntil = Time.time + firstShowSeconds;           // stage 12: the head is fully out now: the calm moment starts
+            firstStretch = Random.Range(0.8f, 1.4f);                   // and it soon moves: a slow stretch, then it looks around
+        }
         m_NextLunge = Time.time + firstStretch;
         m_NextReachCheck = 0f;
         m_ReachTarget = 0f;
@@ -2158,9 +2229,20 @@ public class Basilisk : MonoBehaviour
     {
         bool shieldMode = ShieldMode;
         RefreshMouth();
+        UpdateFireLock();                               // stage 12
         // The ending only uses the final hole: from any other hole, go back in first (never through a wall).
         if (shieldMode && !m_Petrifying && m_Slot != FinalSlot && (m_Phase == 0 || m_Phase == 1))
+        {
+            m_HandoverRetreat = smoothShieldHandover;       // stage 12: a quicker pull back (at most 0.9 s)
             GoBack(m_Phase == 1 ? 1f : Mathf.Clamp01(m_PhaseTimer / Mathf.Max(0.1f, m_MoveSec)), true);
+            if (smoothShieldHandover && !m_CrawlPlayed)
+            {
+                m_CrawlPlayed = true;                    // stage 12: a short crawling sound from the walls while it slides over to the statue
+                SnakeRoomCrawl.PlayAt(HidePosition(m_Slot), 0.7f);
+            }
+        }
+        if (!shieldMode)
+            m_CrawlPlayed = false;
 
         // How far the head stretches into the room. Not while it stares at the fire, in a short peek, or in the ending.
         if (m_Phase == 1 && !shieldMode && !m_Peek && !FireBurns())
@@ -2194,8 +2276,8 @@ public class Basilisk : MonoBehaviour
                 MoveHead(Vector3.Lerp(hide, show, Mathf.SmoothStep(0f, 1f, t)), dt);
                 if (!shieldMode && tooClose)
                     GoBack(t, true);             // the player is in the way: pull back and come out somewhere else
-                else if (!shieldMode && FireBlockedFrom(m_Slot))
-                    GoBack(t, false);            // the fire was lit and this hole can't see it: try another hole
+                else if (!shieldMode && FireBlockedFrom(m_Slot) && !FireLocked)
+                    GoBack(t, false);            // the fire was lit and this hole can't see it: try another hole (stage 12: not when this hole is kept)
                 else if (t >= 1f)
                     BeginStay();
                 break;
@@ -2210,9 +2292,11 @@ public class Basilisk : MonoBehaviour
                 if (SnakeTooClose()) { GoBack(1f, true); break; }
                 if (FireBurns())
                 {
-                    if (FireBlockedFrom(m_Slot)) { GoBack(1f, false); break; }   // can't see it from here
+                    if (FireBlockedFrom(m_Slot) && !FireLocked) { GoBack(1f, false); break; }   // can't see it from here (stage 12: unless this hole is kept)
                     m_PhaseTimer = 0f;                                         // stays out, staring at the fire
                 }
+                if (FirstShowHold)
+                    m_PhaseTimer = 0f;                                         // stage 12: the first appearance stays out for a few calm seconds
                 if (m_PhaseTimer >= m_StayTarget)
                     GoBack(1f, false);
                 break;
@@ -2230,7 +2314,7 @@ public class Basilisk : MonoBehaviour
                         m_TuckTimer = 0f;
                     }
                     m_TuckTimer += dt;
-                    if (BodyStillShows() && m_TuckTimer < TuckMaxSeconds)
+                    if (BodyStillShows() && m_TuckTimer < (shieldMode ? 1.2f : TuckMaxSeconds))      // stage 12: a quicker handover to the shield stage
                         break;
                     m_Tuck = false;
                     // completely back in: the hatch closes behind it
@@ -2240,6 +2324,7 @@ public class Basilisk : MonoBehaviour
                     m_Phase = 3;
                     m_PhaseTimer = 0f;
                     m_Retreating = false;
+                    m_HandoverRetreat = false;
                     m_Reach = m_ReachTarget = 0f;
                     m_WaitTarget = PickWait();
                     m_DecoyAt = !shieldMode && Random.value < decoyChance ? Time.time + Random.Range(0.3f, Mathf.Max(0.5f, m_WaitTarget * 0.8f)) : -1f;
@@ -2251,7 +2336,7 @@ public class Basilisk : MonoBehaviour
                 // The hatch opens (it shudders, then slides); the head is still hidden behind it.
                 var hatch = HatchOf(m_Slot);
                 head.position = hide;
-                bool blocked = !shieldMode && (PlayerBlocksSlot(m_Slot) || TailBlocksSlot(m_Slot) || (FireBurns() && FireBlockedFrom(m_Slot)));
+                bool blocked = !shieldMode && (PlayerBlocksSlot(m_Slot) || TailBlocksSlot(m_Slot) || (FireBurns() && FireBlockedFrom(m_Slot) && !FireLocked));
                 if (blocked || (shieldMode && m_Slot != FinalSlot))
                 {
                     // the player moved in the way, the tail started, or the situation changed: shut again and choose another hole
@@ -2280,7 +2365,7 @@ public class Basilisk : MonoBehaviour
                     m_DecoyAt = -1f;
                     PlayDecoy(m_Slot);
                 }
-                if (m_PhaseTimer >= (shieldMode ? 0.5f : m_WaitTarget))
+                if (m_PhaseTimer >= (shieldMode ? (smoothShieldHandover ? 0.2f : 0.5f) : m_WaitTarget))
                 {
                     int next = NextSlot();
                     if (next < 0)

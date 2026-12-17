@@ -264,7 +264,7 @@ public class SnakeRoomQuests : MonoBehaviour
             {
                 if (m_AwakeSince < 0f)
                     m_AwakeSince = Time.time;
-                if (!m_SaidSnake && Time.time - m_AwakeSince >= snakeMessageDelay && basilisk.HeadOut)
+                if (!m_SaidSnake && Time.time - m_AwakeSince >= snakeMessageDelay && basilisk.HeadOut && !basilisk.FirstShowHold)     // stage 12: not during the first, calm appearance
                 {
                     m_SaidSnake = true;
                     Say(msgSnake);

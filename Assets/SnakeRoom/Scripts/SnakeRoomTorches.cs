@@ -14,8 +14,8 @@ public class SnakeRoomTorches : MonoBehaviour
     public SnakeRoomFlameFx[] torches;
     [Tooltip("Lumos has to be on this long (seconds) before the first torch lights. The snake wakes at Wake Delay (2 s) of Lumos, so 0.9 lights them just before it.")]
     public float lumosSeconds = 0.9f;
-    [Tooltip("Pause between the first and the second torch.")]
-    public float stagger = 0.5f;
+    [Tooltip("NOT USED since stage 12: both torches light at the same moment. (Kept so the scene's saved value does not break.)")]
+    public float stagger = 0f;
 
     float m_LumosTime;
     bool m_Lit;
@@ -46,9 +46,11 @@ public class SnakeRoomTorches : MonoBehaviour
     {
         m_Lit = true;
         m_LitAt = Time.time;
+        // stage 12: both torches are lit in the same frame (before, the second one waited "stagger" seconds). The flames grow together,
+        // and the fire lights follow the flames, so the light grows together too. (Colours, sizes and brightness are not touched.)
         for (int i = 0; i < torches.Length; i++)
             if (torches[i] != null)
-                StartCoroutine(IgniteLater(torches[i], i * stagger));
+                torches[i].Ignite();
     }
 
     System.Collections.IEnumerator IgniteLater(SnakeRoomFlameFx torch, float delay)
