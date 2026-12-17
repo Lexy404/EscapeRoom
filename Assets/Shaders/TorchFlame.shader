@@ -11,6 +11,7 @@ Shader "EscapeRoom/TorchFlame"
         _Halo ("Halo", Color) = (0.2, 0.085, 0.025, 1)
         _Size ("Width, height (m)", Vector) = (0.62, 0.8, 0, 0)
         _Speed ("Speed", Float) = 1.7
+        _Trim ("Part of the width drawn (below 1 only without a halo)", Range(0.5, 1)) = 1
     }
     SubShader
     {
@@ -35,6 +36,7 @@ Shader "EscapeRoom/TorchFlame"
                 half4 _Halo;
                 float4 _Size;
                 float _Speed;
+                float _Trim;
             CBUFFER_END
 
             #define FOOT 0.24 // the foot of the flame, up the quad
@@ -50,7 +52,7 @@ Shader "EscapeRoom/TorchFlame"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float3 uv : TEXCOORD0; // z = which flame
+                float4 uv : TEXCOORD0; // z = which flame, w = how tall it is right now
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -84,9 +86,11 @@ Shader "EscapeRoom/TorchFlame"
                 to *= rsqrt(max(dot(to, to), 1e-4));
                 float3 right = float3(-to.y, 0, to.x);
                 float2 size = _Size.xy * (input.normalOS.y > 0.0 ? input.normalOS.y : 1.0);
-                float3 at = foot + right * ((input.uv.x - 0.5) * size.x) + float3(0, (input.uv.y - FOOT) * size.y, 0);
+                float across = (input.uv.x - 0.5) * _Trim;
+                float3 at = foot + right * (across * size.x) + float3(0, (input.uv.y - FOOT) * size.y, 0);
                 output.positionCS = TransformWorldToHClip(at);
-                output.uv = float3(input.uv, input.normalOS.x * 17.0);
+                float seed = input.normalOS.x * 17.0;
+                output.uv = float4(across + 0.5, input.uv.y, seed, 0.72 + 0.28 * Noise(float2(seed, fmod(_Time.y, 600.0) * _Speed * 1.3))); // it leaps and sinks
                 return output;
             }
 
@@ -99,7 +103,7 @@ Shader "EscapeRoom/TorchFlame"
                 float slow = Noise(float2(p.x * 1.4 + seed, p.y * 1.9 - t * 1.5 + seed * 3.0));
                 float fast = Noise(float2(p.x * 5.0 + seed, p.y * 4.5 - t * 3.4));
                 float x = p.x + (slow - 0.5) * 0.75 * h + (fast - 0.5) * 0.16 * h;
-                float tall = p.y / (0.72 + 0.28 * Noise(float2(seed, t * 1.3))); // it leaps and sinks
+                float tall = p.y / input.uv.w;
                 float width = 0.36 * sqrt(saturate(tall * 3.0 + 0.4)) * pow(saturate(1.0 - tall), 0.75);
                 half fire = saturate((1.0 - abs(x) / max(width, 1e-3)) * 1.5 + (fast - 0.55) * 1.3 * h);
                 fire *= smoothstep(-0.12, 0.02, p.y);

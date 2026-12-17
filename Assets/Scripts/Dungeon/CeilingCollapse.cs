@@ -143,6 +143,7 @@ public class CeilingCollapse : MonoBehaviour
         Shake(0.25f, 0.15f);
         yield return new WaitForSeconds(crackSeconds);
 
+        FoveatedRendering.Strong = true; // the dust is dear
         StopWalking(); // not at the crack: until now they were still coming closer
         intact.SetActive(false);
         broken.SetActive(true);
@@ -215,6 +216,8 @@ public class CeilingCollapse : MonoBehaviour
         LetWalk();
         HasFallen = true;
         Fallen?.Invoke();
+        yield return new WaitForSeconds(2.5f); // until the dust has thinned out
+        FoveatedRendering.Strong = false;
 
         var wait = new WaitForSeconds(0.2f);
         while (!WayIsClear())

@@ -26,8 +26,9 @@ Material:
     m_Ints: []
     m_Floats:
     - _Speed: 1.7
+    - _Trim: 0.74
     m_Colors:
-    - _Halo: {r: 0.1, g: 0.04, b: 0.012, a: 1}
+    - _Halo: {r: 0, g: 0, b: 0, a: 1}
     - _Inner: {r: 1, g: 0.72, b: 0.27999997, a: 1}
     - _Outer: {r: 1, g: 0.21999997, b: 0.03, a: 1}
     - _Size: {r: 0.85, g: 1, b: 0, a: 0}

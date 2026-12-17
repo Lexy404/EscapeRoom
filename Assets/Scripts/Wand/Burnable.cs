@@ -62,7 +62,10 @@ public class Burnable : MonoBehaviour
     {
         All.Remove(this);
         if (Burning == this)
+        {
             Burning = null;
+            FoveatedRendering.Strong = false;
+        }
     }
 
     /// <summary>The point of it nearest to a ray, for aiming.</summary>
@@ -94,6 +97,7 @@ public class Burnable : MonoBehaviour
     IEnumerator Burn()
     {
         Burning = this;
+        FoveatedRendering.Strong = true;
         BuildFlames();
         m_Audio = gameObject.AddComponent<AudioSource>();
         m_Audio.clip = m_Crackle;
@@ -146,6 +150,7 @@ public class Burnable : MonoBehaviour
         IsBurning = false;
         IsBurnt = true;
         Burning = null;
+        FoveatedRendering.Strong = false;
         burnt?.Invoke();
         yield return new WaitForSeconds(2f); // the last sparks
         Destroy(m_Flames);

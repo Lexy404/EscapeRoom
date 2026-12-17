@@ -45,7 +45,7 @@ public class HiddenBook : MonoBehaviour
     Mesh m_Mesh;
     Vector3[] m_Rest, m_Now;
     float m_Curl, m_Shown = -1f, m_Near, m_Out, m_NextTold;
-    Vector3 m_Inside;
+    Vector3 m_Inside; // in this object's space: the dungeon is moved and turned after Awake, under the falling player
 
     /// <summary>The spine can be seen.</summary>
     public bool IsRevealed { get; private set; }
@@ -74,7 +74,7 @@ public class HiddenBook : MonoBehaviour
         moss.sharedMesh = m_Mesh;
 
         spellBook.Locked = true;
-        m_Inside = book.position - transform.position;
+        m_Inside = transform.InverseTransformPoint(book.position);
         grip.Lifted += OnLifted;
         grip.Released += OnReleased;
     }
@@ -201,7 +201,7 @@ public class HiddenBook : MonoBehaviour
         m_Out = Mathf.Clamp01(m_Out + Time.deltaTime / (grip.IsCarried ? outSeconds : -0.7f * outSeconds));
         // It jams and gives, like everything that has been stuck for years.
         float way = Mathf.Clamp01(m_Out + 0.035f * Mathf.Sin(m_Out * 25f) * Mathf.Sin(m_Out * Mathf.PI));
-        book.position = transform.position + m_Inside + spine.forward * (outDistance * way);
+        book.position = transform.TransformPoint(m_Inside) + spine.forward * (outDistance * way);
         if (m_Out < 1f)
             return;
         IsOut = true;

@@ -11,14 +11,33 @@ public static class FoveatedRendering
 {
     /// <summary>0 = off, 0.5 = medium, 1 = strongest (on Quest).</summary>
     const float Level = 0.5f;
+    const float StrongLevel = 1f;
+
+    static bool s_Strong;
+
+    /// <summary>For moments that are dear to draw and busy enough to hide it: a fire, a cloud of dust close to the eyes.</summary>
+    public static bool Strong
+    {
+        get => s_Strong;
+        set
+        {
+            if (s_Strong == value)
+                return;
+            s_Strong = value;
+            Apply();
+        }
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Init()
     {
-        Set(Level);
+        s_Strong = false;
+        Apply();
         // The headset may start a new session after it was taken off.
-        Application.focusChanged += focused => { if (focused) Set(Level); };
+        Application.focusChanged += focused => { if (focused) Apply(); };
     }
+
+    static void Apply() => Set(s_Strong ? StrongLevel : Level);
 
     static void Set(float level)
     {

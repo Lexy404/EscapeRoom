@@ -863,6 +863,7 @@ GameObject:
   m_Component:
   - component: {fileID: 800650865}
   - component: {fileID: 800650866}
+  - component: {fileID: 800650867}
   m_Layer: 0
   m_Name: Dungeon_Zone
   m_TagString: Untagged
@@ -902,6 +903,27 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0fddbbe86193b4140a3d5d7ae272a17b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DungeonSpace
+--- !u!114 &800650867
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 800650864}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5bcc2dc67b2a446ba8cf3052d7552c46, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoomSight
+  firstRoom: {fileID: 6017904706274376619}
+  secondRoom: {fileID: 2521301300558800768}
+  wall: {fileID: 6017904706274376618}
+  openings:
+  - m_Center: {x: 0, y: 1.3, z: 7.7}
+    m_Extent: {x: 0.8, y: 1.3, z: 0}
+  - m_Center: {x: 0, y: 1.3, z: 9}
+    m_Extent: {x: 0.8, y: 1.3, z: 0}
+  margin: 0.15
 --- !u!1 &816342704
 GameObject:
   m_ObjectHideFlags: 0
@@ -2429,6 +2451,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0c0120f8df064d06abc910a5fbbc2b4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SinkingWall
+--- !u!1 &6017904706274376619 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8859789047670626059, guid: 3a7ecd2b84f2b49fb8be3650c19d6779, type: 3}
+  m_PrefabInstance: {fileID: 6017904706274376614}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
