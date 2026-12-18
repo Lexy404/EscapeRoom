@@ -4,7 +4,8 @@ using UnityEngine;
 /// <summary>
 /// Two rooms that see each other only through a passage: what lies on the far side of it and cannot be seen through
 /// its openings is not drawn. The Quest would otherwise work through a whole room hidden behind a wall. Only drawing
-/// stops: colliders, sounds and scripts go on. Put it on Dungeon_Zone.
+/// stops: colliders, sounds and scripts go on. Put one on Dungeon_Zone for each pair of rooms (1-2 behind the stone wall,
+/// 2-3 behind room 2's iron door). Their rooms never hold the player at the same time, so they never fight over a renderer.
 /// </summary>
 [DefaultExecutionOrder(1000)] // after everything that moves the player
 public class RoomSight : MonoBehaviour
@@ -13,6 +14,8 @@ public class RoomSight : MonoBehaviour
     [SerializeField] private GameObject secondRoom;
     [Tooltip("Shuts the passage off until it sinks: nothing of the second room is seen before.")]
     [SerializeField] private SinkingWall wall;
+    [Tooltip("Or a door that shuts it off until it opens.")]
+    [SerializeField] private SerpentDoor door;
     [Tooltip("The openings of the passage, upright across the dungeon's z: middle and width, height (z is ignored).")]
     [SerializeField] private Bounds[] openings;
     [Tooltip("Openings count as this much larger (m): two eyes, and the head moves on until the picture is shown.")]
@@ -58,7 +61,7 @@ public class RoomSight : MonoBehaviour
 
     void See(Vector3 eye)
     {
-        bool shut = !wall.IsOpen && !wall.IsOpening;
+        bool shut = (wall != null && !wall.IsOpen && !wall.IsOpening) || (door != null && !door.IsOpen && !door.IsOpening);
         for (int i = 0; i < m_Items.Count; i++)
             if (m_Items[i].renderer != null)
                 Hide(i, shut && m_Items[i].second);

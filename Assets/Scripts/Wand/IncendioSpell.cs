@@ -2,7 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// Incendio: the trigger sends a ball of fire where the wand points; what it hits burns if it is <see cref="Burnable"/>,
-/// anything else only throws sparks. It bends a little towards something that burns, so aiming need not be exact.
+/// an <see cref="IIncendioTarget"/> (room 3) is told, anything else only throws sparks. It bends a little towards something that burns, so aiming need not be exact,
+/// and follows something that flies (<see cref="IIncendioHoming"/>) once aimed near it.
 /// The wand's light is the only one our shaders know (<see cref="WandLighting"/>): the flying fire, its burst and whatever
 /// burns borrow it, unless Lumos shines. Runs after TipGlow, which sets the light of the tip.
 /// </summary>
@@ -14,6 +15,10 @@ public class IncendioSpell : Spell
     [SerializeField] private float ballRadius = 0.07f;
     [Tooltip("How far off (degrees) the wand may point and still hit something that burns.")]
     [SerializeField] private float aimAngle = 7f;
+    [Tooltip("Something that flies (IIncendioHoming) is followed in flight when the wand points this close to it (degrees).")]
+    [SerializeField] private float homingAngle = 16f;
+    [Tooltip("How fast the ball turns after a flying target (degrees a second).")]
+    [SerializeField] private float homingTurn = 150f;
     [SerializeField] private float cooldown = 0.45f;
     [SerializeField] private Color coreColor = new Color(1f, 0.82f, 0.45f);
     [SerializeField] private Color flameColor = new Color(1f, 0.36f, 0.06f);
@@ -29,6 +34,7 @@ public class IncendioSpell : Spell
     AudioSource m_Audio;
     AudioClip m_CastClip, m_HitClip;
     Vector3 m_Direction;
+    IIncendioHoming m_Homing;
     float m_Flown, m_Ready, m_Flash, m_Emit;
     bool m_Flying;
     LumosSpell m_Lumos;
@@ -51,7 +57,19 @@ public class IncendioSpell : Spell
         m_Ready = Time.time + cooldown;
         var tip = Wand.Tip;
         m_Direction = Aim(tip.position, tip.forward);
+        m_Homing = Seek(tip.position, tip.forward);
+        if (m_Homing != null)
+            m_Direction = (m_Homing.HomingPoint - tip.position).normalized;
         m_Ball.position = tip.position;
+        // Point blank (a spirit swooping at us): the ball would start inside it and fly through.
+        if (m_Homing != null && Vector3.Distance(tip.position, m_Homing.HomingPoint) < m_Homing.HomingRadius + 0.35f)
+        {
+            m_Flying = true;
+            Wand.PlaySound(m_CastClip, 0.9f);
+            Wand.Haptic(0.6f, 0.12f);
+            HitHoming();
+            return;
+        }
         m_Flown = 0f;
         m_Flash = 0f;
         m_Flying = true;
@@ -77,11 +95,46 @@ public class IncendioSpell : Spell
         return best;
     }
 
+    /// <summary>The flying thing the wand points nearest to, within <see cref="homingAngle"/> (or none).</summary>
+    IIncendioHoming Seek(Vector3 from, Vector3 forward)
+    {
+        IIncendioHoming best = null;
+        float bestAngle = homingAngle;
+        foreach (var thing in IncendioHoming.All)
+        {
+            if (!thing.Homeable)
+                continue;
+            var to = thing.HomingPoint - from;
+            // Close up the target fills more of the view: widen the cone by its size.
+            float angle = Vector3.Angle(forward, to) - Mathf.Rad2Deg * Mathf.Atan2(thing.HomingRadius, Mathf.Max(0.1f, to.magnitude));
+            if (angle >= bestAngle || to.magnitude > maxDistance)
+                continue;
+            bestAngle = angle;
+            best = thing;
+        }
+        return best;
+    }
+
     void Update()
     {
         if (!m_Flying)
             return;
         float step = speed * Time.deltaTime;
+        if (m_Homing != null && m_Homing.Homeable)
+        {
+            var to = m_Homing.HomingPoint - m_Ball.position;
+            float dist = to.magnitude;
+            // Flown into it (or about to): a hit, even if the collider slipped past between frames.
+            if (dist < m_Homing.HomingRadius + ballRadius + step * 0.5f)
+            {
+                m_Ball.position = m_Homing.HomingPoint - to.normalized * Mathf.Min(dist, m_Homing.HomingRadius);
+                HitHoming();
+                return;
+            }
+            // It turns harder the nearer it gets, so a fast swoop cannot dodge it at close range.
+            float turn = homingTurn * Mathf.Lerp(4f, 1f, Mathf.Clamp01(dist / 5f));
+            m_Direction = Vector3.RotateTowards(m_Direction, to / dist, turn * Mathf.Deg2Rad * Time.deltaTime, 0f);
+        }
         if (Physics.SphereCast(m_Ball.position, ballRadius, m_Direction, out var hit, step, ~(1 << PlayerLayer), QueryTriggerInteraction.Ignore))
         {
             m_Ball.position += m_Direction * hit.distance;
@@ -107,6 +160,21 @@ public class IncendioSpell : Spell
         var thing = hit.collider.GetComponentInParent<Burnable>();
         if (thing != null)
             thing.Ignite(hit.point);
+        else
+            hit.collider.GetComponentInParent<IIncendioTarget>()?.OnIncendio(hit.point, m_Direction); // room 3: braziers, webs
+        End();
+    }
+
+    void HitHoming()
+    {
+        var point = m_Ball.position;
+        m_Audio.transform.position = point;
+        m_Audio.PlayOneShot(m_HitClip, 1f);
+        for (int i = 0; i < 26; i++)
+            Trail(point, Random.onUnitSphere * Random.Range(0.4f, 1.6f), 0.14f);
+        Wand.Haptic(0.3f, 0.1f);
+        m_Flash = 1f;
+        (m_Homing as IIncendioTarget)?.OnIncendio(point, m_Direction);
         End();
     }
 

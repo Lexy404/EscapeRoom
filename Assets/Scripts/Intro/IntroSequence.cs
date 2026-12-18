@@ -808,6 +808,66 @@ public class IntroSequence : MonoBehaviour
         m_State = State.Done;
     }
 
+    /// <summary>
+    /// The player has no strength left: they sink to their knees and keel over to one side while the view goes dark
+    /// (<paramref name="sink"/> s). In the dark whileDark puts things back in order and they come to where
+    /// <paramref name="wake"/> says (a floor point and the way to face), after <paramref name="dark"/> s.
+    /// </summary>
+    public IEnumerator Faint(float sink, float dark, float wakeFade, System.Func<Pose> wake, System.Action whileDark)
+    {
+        if (m_State != State.Done || xrOrigin == null)
+            yield break;
+        m_State = State.Falling;
+        if (m_Chill != null)
+        {
+            StopCoroutine(m_Chill);
+            m_Chill = null;
+        }
+        if (!m_Held)
+            FreezePlayer();
+        m_Held = false;
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(false);
+        var origin = xrOrigin.Origin.transform;
+        var cam = xrOrigin.Camera.transform;
+        var upright = origin.rotation;
+        var flat = Vector3.ProjectOnPlane(cam.forward, Vector3.up);
+        if (flat.sqrMagnitude < 0.01f)
+            flat = Vector3.forward;
+        var axis = flat.normalized;
+        float side = Random.value < 0.5f ? 1f : -1f, rolled = 0f, from = fadeGroup != null ? fadeGroup.alpha : 0f;
+        var moved = Vector3.zero;
+        for (float t = 0f; t < 1f;)
+        {
+            t = Mathf.Min(1f, t + Time.deltaTime / Mathf.Max(0.01f, sink));
+            // Knees first (down quickly), then over to the side, slowly.
+            var want = Vector3.down * (0.85f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 0.55f, t)));
+            origin.position += want - moved;
+            moved = want;
+            float angle = side * 38f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 1f, t));
+            origin.RotateAround(cam.position, axis, angle - rolled);
+            rolled = angle;
+            if (fadeGroup != null)
+                fadeGroup.alpha = Mathf.Lerp(from, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.2f, 0.95f, t)));
+            yield return null;
+        }
+        if (fadeGroup != null)
+            fadeGroup.alpha = 1f;
+        origin.rotation = upright;
+        whileDark?.Invoke();
+        var to = wake();
+        StandAt(to.position, to.forward);
+        if (m_CharacterController != null)
+            m_CharacterController.enabled = true;
+        RestoreBehaviours(onlyGravity: true);
+        yield return new WaitForSeconds(dark);
+        yield return Fade(1f, 0f, wakeFade);
+        RestoreBehaviours(onlyGravity: false);
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(true);
+        m_State = State.Done;
+    }
+
     /// <summary>Puts the player's head over a floor point, looking along its forward.</summary>
     void StandAt(Transform point)
     {
@@ -1006,6 +1066,38 @@ public class IntroSequence : MonoBehaviour
     {
         // Thinner fog in the dungeon so the room is readable after waking up.
         RenderSettings.fogDensity = dungeonFogDensity;
+    }
+
+    Coroutine m_Chill;
+
+    /// <summary>The view darkens for a moment and clears again (a spirit's touch in room 3); the player keeps control.
+    /// Does nothing while the player is being moved (a fall, a fling).</summary>
+    public void Chill(float peak, float seconds)
+    {
+        if (m_State != State.Done || fadeGroup == null)
+            return;
+        if (m_Chill != null)
+            StopCoroutine(m_Chill);
+        m_Chill = StartCoroutine(ChillRoutine(peak, Mathf.Max(0.1f, seconds)));
+    }
+
+    IEnumerator ChillRoutine(float peak, float seconds)
+    {
+        float from = fadeGroup.alpha;
+        for (float t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            if (m_State != State.Done)
+            {
+                m_Chill = null;
+                yield break;
+            }
+            float k = t / seconds;
+            fadeGroup.alpha = k < 0.1f ? Mathf.Lerp(from, peak, k / 0.1f) : peak * Mathf.Pow(1f - (k - 0.1f) / 0.9f, 1.6f);
+            yield return null;
+        }
+        if (m_State == State.Done)
+            fadeGroup.alpha = 0f;
+        m_Chill = null;
     }
 
     IEnumerator Fade(float from, float to, float duration)

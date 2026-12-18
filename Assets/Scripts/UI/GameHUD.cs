@@ -366,6 +366,210 @@ public class GameHUD : MonoBehaviour
 
         m_GroupAlpha = 0f;
         ApplyTasks(1f);
+
+        BuildHealth(circle, ring);
+    }
+
+    // ---------------------------------------------------------------- health
+
+    [Header("Health bar (top left)")]
+    [SerializeField] private Vector2 healthAngles = new Vector2(-19f, 19f);
+    [SerializeField] private float healthWidth = 0.42f;
+    [SerializeField] private float healthHeight = 0.034f;
+    [SerializeField] private string healthTitle = "חיים";
+    [SerializeField] private Color healthColor = new Color(0.78f, 0.08f, 0.06f);
+    [SerializeField] private Color healthLowColor = new Color(1f, 0.25f, 0.12f);
+    [SerializeField] private Color healthTrailColor = new Color(1f, 0.85f, 0.6f, 0.85f);
+
+    Transform m_Health, m_Hurt;
+    Panel m_HealthBorder, m_HealthBack, m_HealthTrail, m_HealthFill;
+    TextMeshPro m_HealthText;
+    Material m_HurtMaterial, m_ClawMaterial;
+    Transform m_Claws;
+    float m_HealthShown = 1f, m_HealthValue = 1f, m_HealthTrailValue = 1f, m_HealthAlpha, m_HealthTarget, m_HurtLevel, m_ClawLevel, m_HealthShake;
+
+    void BuildHealth(Texture circle, Texture ring)
+    {
+        m_Health = new GameObject("Health").transform;
+        m_Health.SetParent(m_Root, false);
+        Place(m_Health, healthAngles.x, healthAngles.y, distance);
+        float w = healthWidth, h = healthHeight;
+        m_HealthBorder = new Panel("Border", m_Health, panelMaterial, ring, QueueBorder);
+        m_HealthBorder.SetColor(borderColor);
+        m_HealthBorder.SetSize(w + Border * 2f + 0.012f, h + Border * 2f + 0.012f, (h + 0.012f) * 0.5f + Border);
+        m_HealthBack = new Panel("Back", m_Health, panelMaterial, circle, QueuePanel);
+        m_HealthBack.SetColor(panelColor);
+        m_HealthBack.SetSize(w + 0.012f, h + 0.012f, (h + 0.012f) * 0.5f);
+        m_HealthTrail = new Panel("Trail", m_Health, panelMaterial, circle, QueueBadge);
+        m_HealthTrail.SetColor(healthTrailColor);
+        m_HealthFill = new Panel("Fill", m_Health, panelMaterial, circle, QueueBadge + 1);
+        m_HealthFill.SetColor(healthColor);
+        m_HealthText = CreateText("Title", m_Health, headingFont, headingFontMaterial, accentColor);
+        m_HealthText.text = healthTitle;
+        m_HealthText.fontSize = taskFontSize;
+        m_HealthText.alignment = TextAlignmentOptions.Bottom;
+        m_HealthText.rectTransform.sizeDelta = new Vector2(w, 0.06f);
+        m_HealthText.transform.localPosition = new Vector3(0f, h * 0.5f + 0.04f, -0.001f);
+        m_Health.gameObject.SetActive(false);
+    }
+
+    /// <summary>Shows or hides the health bar (it fades).</summary>
+    public void ShowHealth(bool on) => m_HealthTarget = on ? 1f : 0f;
+
+    /// <summary>The player's health, 0..1. A drop leaves a pale trail that catches up.</summary>
+    public void SetHealth(float value)
+    {
+        value = Mathf.Clamp01(value);
+        if (value < m_HealthValue)
+            m_HealthShake = 1f;
+        else
+            m_HealthTrailValue = Mathf.Max(m_HealthTrailValue, value);
+        m_HealthValue = value;
+    }
+
+    /// <summary>The view flushes red at the edges (0..1); claws: three torn streaks across it as well.</summary>
+    public void Hurt(float strength, bool claws)
+    {
+        EnsureHurt();
+        m_HurtLevel = Mathf.Max(m_HurtLevel, Mathf.Clamp01(strength));
+        if (claws && m_Claws != null)
+        {
+            m_ClawLevel = 1f;
+            m_Claws.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-35f, 35f));
+            m_Claws.localPosition = new Vector3(Random.Range(-0.03f, 0.03f), Random.Range(-0.02f, 0.03f), 0.3f);
+        }
+    }
+
+    void EnsureHurt()
+    {
+        if (m_Hurt != null || m_Camera == null)
+            return;
+        m_Hurt = new GameObject("HUD_Hurt").transform;
+        m_Hurt.SetParent(m_Camera, false);
+        m_Hurt.localPosition = new Vector3(0f, 0f, 0.3f);
+        var vignette = new Panel("Vignette", m_Hurt, panelMaterial, VignetteTexture(), QueueBorder - 2);
+        vignette.SetSize(1.4f, 1.4f, 0.7f);
+        m_HurtMaterial = vignette.transform.GetComponent<MeshRenderer>().sharedMaterial;
+        m_HurtMaterial.color = new Color(0.55f, 0f, 0f, 0f);
+        var claws = new Panel("Claws", m_Hurt, panelMaterial, ClawTexture(), QueueBorder - 1);
+        claws.SetSize(0.3f, 0.3f, 0.15f);
+        m_Claws = claws.transform;
+        m_Claws.SetParent(m_Camera, false);
+        m_ClawMaterial = m_Claws.GetComponent<MeshRenderer>().sharedMaterial;
+        m_ClawMaterial.color = new Color(0.6f, 0.02f, 0.02f, 0f);
+    }
+
+    void UpdateHealth(float dt)
+    {
+        if (m_Health == null)
+            return;
+        m_HealthAlpha = Mathf.MoveTowards(m_HealthAlpha, m_HealthTarget, dt * 2f);
+        bool on = m_HealthAlpha > 0.001f;
+        if (m_Health.gameObject.activeSelf != on)
+            m_Health.gameObject.SetActive(on);
+        if (on)
+        {
+            m_HealthShown = Mathf.MoveTowards(m_HealthShown, m_HealthValue, dt * 1.5f);
+            if (m_HealthShown <= m_HealthValue + 0.001f)
+                m_HealthShown = m_HealthValue;
+            m_HealthTrailValue = Mathf.MoveTowards(m_HealthTrailValue, m_HealthValue, dt * (m_HealthTrailValue - m_HealthValue > 0.001f ? 0.35f : 5f));
+            float w = healthWidth, h = healthHeight;
+            float fw = Mathf.Max(0.0001f, w * m_HealthShown), tw = Mathf.Max(0.0001f, w * m_HealthTrailValue);
+            m_HealthFill.SetSize(fw, h, h * 0.5f);
+            m_HealthFill.transform.localPosition = new Vector3(-w * 0.5f + fw * 0.5f, 0f, -0.0005f);
+            m_HealthTrail.SetSize(tw, h, h * 0.5f);
+            m_HealthTrail.transform.localPosition = new Vector3(-w * 0.5f + tw * 0.5f, 0f, -0.0003f);
+            bool low = m_HealthValue < 0.34f;
+            float pulse = low ? 0.5f + 0.5f * Mathf.Sin(Time.time * 7f) : 0f;
+            m_HealthFill.SetColor(Color.Lerp(healthColor, healthLowColor, pulse));
+            m_HealthShake = Mathf.MoveTowards(m_HealthShake, 0f, dt * 3f);
+            var place = Quaternion.Euler(-healthAngles.y, healthAngles.x, 0f) * Vector3.forward * distance;
+            m_Health.localPosition = place + m_Health.right * (Mathf.Sin(Time.time * 60f) * 0.006f * m_HealthShake);
+            float a = m_HealthAlpha;
+            m_HealthBorder.SetAlpha(a);
+            m_HealthBack.SetAlpha(a);
+            m_HealthTrail.SetAlpha(a * (m_HealthTrailValue > m_HealthShown + 0.002f ? 1f : 0f));
+            m_HealthFill.SetAlpha(a * (m_HealthValue > 0.0005f ? 1f : 0f));
+            var tc = accentColor;
+            tc.a = a;
+            m_HealthText.color = tc;
+        }
+        if (m_HurtMaterial != null)
+        {
+            m_HurtLevel = Mathf.MoveTowards(m_HurtLevel, 0f, dt * 1.1f);
+            // While badly hurt the edges stay a little red and throb.
+            float floor = m_HealthTarget > 0f && m_HealthValue < 0.34f ? 0.22f + 0.12f * Mathf.Sin(Time.time * 7f) : 0f;
+            var c = m_HurtMaterial.color;
+            c.a = Mathf.Max(m_HurtLevel * 0.9f, floor);
+            m_HurtMaterial.color = c;
+            m_ClawLevel = Mathf.MoveTowards(m_ClawLevel, 0f, dt * 0.8f);
+            var k = m_ClawMaterial.color;
+            k.a = Mathf.Clamp01(m_ClawLevel * 1.4f);
+            m_ClawMaterial.color = k;
+            bool show = c.a > 0.001f || k.a > 0.001f;
+            if (m_Hurt.gameObject.activeSelf != show)
+            {
+                m_Hurt.gameObject.SetActive(show);
+                m_Claws.gameObject.SetActive(show);
+            }
+        }
+    }
+
+    static Texture2D s_Vignette, s_ClawTex;
+
+    /// <summary>Clear in the middle, dense at the edges.</summary>
+    static Texture2D VignetteTexture()
+    {
+        if (s_Vignette != null)
+            return s_Vignette;
+        const int size = 128;
+        s_Vignette = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "HUDVignette" };
+        var px = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                float d = Mathf.Sqrt(u * u + v * v);
+                float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 0.95f, d));
+                px[y * size + x] = new Color(1f, 1f, 1f, a);
+            }
+        s_Vignette.SetPixels(px);
+        s_Vignette.Apply(false, true);
+        return s_Vignette;
+    }
+
+    /// <summary>Three ragged diagonal tears.</summary>
+    static Texture2D ClawTexture()
+    {
+        if (s_ClawTex != null)
+            return s_ClawTex;
+        const int size = 128;
+        s_ClawTex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "HUDClaws" };
+        var px = new Color[size * size];
+        var rnd = new System.Random(7);
+        float[] jag = new float[size];
+        for (int i = 0; i < size; i++)
+            jag[i] = (float)rnd.NextDouble();
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
+                float a = 0f;
+                for (int s = 0; s < 3; s++)
+                {
+                    // Slightly curved strokes, thick in the middle and thin at the ends.
+                    float off = (s - 1) * 0.22f;
+                    float along = (u + v) * 0.5f;
+                    float across = (u - v) * 0.7071f - off + 0.06f * Mathf.Sin(along * 3.1f + s);
+                    float len = Mathf.Clamp01(1f - Mathf.Abs(along - 0.5f) * 2.3f);
+                    float width = 0.035f * Mathf.Sqrt(len) * (0.75f + 0.5f * jag[(y + s * 31) % size]);
+                    a = Mathf.Max(a, Mathf.Clamp01(1f - Mathf.Abs(across) / Mathf.Max(0.001f, width)) * Mathf.Clamp01(len * 3f));
+                }
+                px[y * size + x] = new Color(1f, 1f, 1f, a);
+            }
+        s_ClawTex.SetPixels(px);
+        s_ClawTex.Apply(false, true);
+        return s_ClawTex;
     }
 
     static void Place(Transform t, float yaw, float pitch, float dist)
@@ -572,6 +776,7 @@ public class GameHUD : MonoBehaviour
             m_Camera = cam.transform;
             m_Root.SetPositionAndRotation(m_Camera.position, HeadRotation());
         }
+        UpdateHealth(Time.deltaTime);
         if (!m_Visible)
             return;
 
