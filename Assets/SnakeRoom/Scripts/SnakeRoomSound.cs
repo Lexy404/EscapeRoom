@@ -5,6 +5,10 @@ public static class SnakeRoomSound
 {
     static AudioClip s_Hiss, s_Grind, s_Thud;
 
+    /// <summary>Stage 16: how loud the snake's sounds are (1 = as before). The hiss came back so often that it was tiring.</summary>
+    public static float HissGain = 0.45f;
+    public static float StoneGain = 0.7f;
+
     // Stage 4c: a few AudioSources are reused instead of making (and destroying) a new object for every hiss.
     const int PoolSize = 8;
     static AudioSource[] s_Pool;
@@ -127,19 +131,19 @@ public static class SnakeRoomSound
     /// <summary>Plays a hiss at a place in the room (3D sound).</summary>
     public static void Play(Vector3 position, float volume)
     {
-        PlayClip(Hiss(), position, volume, 1f);
+        PlayClip(Hiss(), position, volume * HissGain, Random.Range(0.88f, 1.12f));      // stage 16: quieter, and a slightly different pitch each time
     }
 
     /// <summary>Stage 4e: stone scraping at a place in the room (a hatch opening or closing).</summary>
     public static void PlayGrind(Vector3 position, float volume, float pitch = 1f)
     {
-        PlayClip(Grind(), position, volume, pitch);
+        PlayClip(Grind(), position, volume * StoneGain, pitch * Random.Range(0.94f, 1.06f));
     }
 
     /// <summary>Stage 4e: a heavy thud at a place in the room (a hatch closing).</summary>
     public static void PlayThud(Vector3 position, float volume, float pitch = 1f)
     {
-        PlayClip(Thud(), position, volume, pitch);
+        PlayClip(Thud(), position, volume * StoneGain, pitch * Random.Range(0.94f, 1.06f));
     }
 
     static void PlayClip(AudioClip clip, Vector3 position, float volume, float pitch)

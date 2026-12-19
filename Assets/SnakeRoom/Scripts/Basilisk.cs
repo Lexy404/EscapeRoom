@@ -173,6 +173,8 @@ public class Basilisk : MonoBehaviour
     [Header("Stage 7 - the finale is not a still target")]
     [Tooltip("While the player aims the shield at the eyes, the head moves about (sideways and up/down) and darts to new places now and then.")]
     public bool finaleSway = true;
+    [Tooltip("Stage 15: from the moment the shield stands, the head already sways a little on the spot (this share of the full sway range). Full sway starts when the aiming starts.")]
+    [Range(0f, 1f)] public float idleSwayScale = 0.3f;
     [Tooltip("How far (metres) the head may move sideways and up/down around its final spot. The hole is 2.2 m wide, so keep the first number under about 1.1.")]
     public Vector2 finaleSwayRange = new Vector2(1.05f, 0.5f);
     [Tooltip("Seconds between two new places for the head (random in this range).")]
@@ -1058,13 +1060,13 @@ public class Basilisk : MonoBehaviour
     [Tooltip("When the face is turned towards the player and a part of the body would cover the eyes (an odd pose), only the DRAWN body bends a little to the side, so the eyes stay visible. The real chain, the hole and the rules of the game are not touched.")]
     public bool keepEyesVisible = true;
     [Tooltip("How many parts of the body, counted from the head, may bend away.")]
-    [Range(2, 12)] public int eyeClearSegments = 8;
+    [Range(2, 14)] public int eyeClearSegments = 11;
     [Tooltip("Free space (metres) kept between the line of sight to the eyes and the skin of the body.")]
     public float eyeClearMargin = 0.12f;
     [Tooltip("The most a part of the body may be moved aside (metres).")]
-    public float eyeClearMaxShift = 0.9f;
+    public float eyeClearMaxShift = 1.4f;
     [Tooltip("How fast (metres per second) the body bends away and back, so that nothing jumps.")]
-    public float eyeClearSpeed = 2.5f;
+    public float eyeClearSpeed = 3.5f;
     Vector3[] m_EyeShift;
 
     // Stage 11: after the chain has been drawn for this frame: if one of the first parts lies on the line between the player's eyes and the snake's
@@ -1085,7 +1087,15 @@ public class Basilisk : MonoBehaviour
             eye = EyeCenter();
             Vector3 toCam = cam.transform.position - eye;
             dist = toCam.magnitude;
-            if (dist < 0.8f || Vector3.Dot(head.forward, toCam / dist) < 0.1f)
+            // stage 17: also while the head looks at the bowl / the shield (sideways or away): then the line is drawn to the middle of the HEAD,
+            // so the neck never passes between the player and the head
+            if (Vector3.Dot(head.forward, toCam / dist) < 0.2f)
+            {
+                eye = head.position;
+                toCam = cam.transform.position - eye;
+                dist = toCam.magnitude;
+            }
+            if (dist < 0.8f)
                 active = false;
             else
                 dir = toCam / dist;
@@ -1115,7 +1125,7 @@ public class Basilisk : MonoBehaviour
                             away = Vector3.Cross(dir, Vector3.up);
                             away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.right;
                         }
-                        float weight = Mathf.SmoothStep(0f, 1f, (i + 0.5f) / 2.5f);                              // the part next to the head hardly moves
+                        float weight = Mathf.SmoothStep(0f, 1f, (i + 1.3f) / 2.5f);                              // stage 15: the part next to the head also bends away (was almost fixed)
                         weight *= 1f - Mathf.SmoothStep(0f, 1f, (i - (count - 3f)) / 3f);                        // the far end of the bent part fades out
                         weight *= Mathf.SmoothStep(0f, 1f, Vector3.Dot(pos - m_Mouth, m_Axis));                 // inside the hole: no move
                         target = away * (Mathf.Min(clear - d, eyeClearMaxShift) * weight);
@@ -2198,7 +2208,8 @@ public class Basilisk : MonoBehaviour
     /// </summary>
     Vector3 FinaleSway(float dt)
     {
-        bool want = finaleSway && ShieldMode && shield != null && shield.IsAiming && m_Slot == FinalSlot && m_Phase == 1;
+        bool want = finaleSway && ShieldMode && shield != null && m_Slot == FinalSlot && m_Phase == 1;
+        float amp = shield != null && shield.IsAiming ? 1f : idleSwayScale;       // stage 15
         if (want && !m_Petrifying)
         {
             if (Time.time >= m_NextSway)
@@ -2207,7 +2218,7 @@ public class Basilisk : MonoBehaviour
                 // a new place on the other side of the middle than the last one most of the time: a real move, not a wiggle
                 float sx = Random.Range(0.45f, 1f) * (Random.value < 0.65f ? -Mathf.Sign(m_SwayTarget.x == 0f ? Random.value - 0.5f : m_SwayTarget.x) : Mathf.Sign(Random.value - 0.5f));
                 float sy = Random.Range(-1f, 1f);
-                m_SwayTarget = new Vector3(sx * finaleSwayRange.x, sy * finaleSwayRange.y, 0f);
+                m_SwayTarget = new Vector3(sx * finaleSwayRange.x * amp, sy * finaleSwayRange.y * amp, 0f);
             }
         }
         else if (!m_Petrifying)

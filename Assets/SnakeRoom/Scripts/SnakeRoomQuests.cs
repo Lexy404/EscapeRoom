@@ -37,20 +37,36 @@ public class SnakeRoomQuests : MonoBehaviour
     public string msgEnter = "חשוך פה... טוב שלמדנו לחש שיפתור את הבעיה!";
     public string msgSnake = "בסיליסק?! חייבים להסיח את דעתו! אולי נוכל להדליק את קערת האש...";
     public string msgFire = "זה עבד! כדאי למהר לפני שהאש תכבה.";
-    public string msgGreen = "המגן מוקף בלהבות! מזל שלמדנו את לחש האגואמנטי.";
-    public string msgLevi = "אולי נוכל להשתמש בלחש הלביוסה כדי להעביר את המגן אל המעמד.";
+    public string msgGreen = "המגן מוקף בלהבות!";
+    public string msgLevi = "כנראה שצריך להעביר את המגן אל המעמד!";
     public string msgStone = "הצלחנו! נראה שספר לחשים הופיע ליד שער היציאה.";
     public string msgLearned = "למדתם לחש חדש: גלאסיוס!";
     public string msgExit = "השער נפתח. צאו דרך השער הפתוח.";
 
     [Header("The tasks (what the player is told to do)")]
-    public string stepLumos = "האירו את החדר באמצעות לחש הלומוס";
+    public string stepLumos = "האירו את החדר";
     public string stepFire = "הדליקו את קערת האש כדי להסיח את דעתו של הבסיליסק";
-    public string stepFlames = "פנו אל המגן וכבו את הלהבות סביבו בלחש האגואמנטי";
-    public string stepShield = "העבירו את המגן אל המעמד בלחש הלביוסה";
-    public string stepAim = "הטילו שוב לביוסה על המגן וכוונו את המבט אל עיני הבסיליסק";
+    public string stepFlames = "כבו את הלהבות סביב המגן";
+    public string stepShield = "העבירו את המגן אל המעמד";
+    public string stepAim = "מצאו דרך להביס את הבסיליסק על ידי כיוון המגן בעזרת לחש שלמדנו";
     public string stepBook = "גשו אל ספר הלחשים ליד שער היציאה וקראו בו";
     public string stepExit = "צאו מחדר הסודות דרך השער הפתוח";
+
+    [Header("Stage 13 - hints (the task no longer names the spell)")]
+    [Tooltip("On = the texts above are forced to the stage-13 wording when the game starts (a scene may still hold the old, spell-naming texts).")]
+    public bool hardTexts = true;
+    /// <summary>One shared time (seconds) after which every "which spell?" hint of the room appears.</summary>
+    public const float HintSeconds = 30f;
+    [Tooltip("If the player has not done the task after this many seconds, the hint for it is shown once at the bottom.")]
+    public float hintAfterSeconds = HintSeconds;
+    public string hintLumos = "אולי אנסה להשתמש בלחש הלומוס";
+    public string hintFire = "אולי אנסה להשתמש בלחש האינסנדיו";
+    public string hintFlames = "אולי אשתמש בלחש האגואמנטי";
+    public string hintShield = "אנסה להשתמש בלחש הלביוסה כדי להרים את המגן אל המעמד";
+    public string hintAim = "אולי אשתמש בלחש הלביוסה כדי לכוון את המגן";
+    [Tooltip("Shown a second time, this many seconds after the first aim hint, if the snake is still not stone.")]
+    public string hintAim2 = "כוונו את המגן לעיני הבסיליסק";
+    public float aim2AfterSeconds = HintSeconds;
 
     [Header("Timing")]
     [Tooltip("How long a story line stays (seconds). It disappears by itself.")]
@@ -88,6 +104,10 @@ public class SnakeRoomQuests : MonoBehaviour
     readonly State[] m_State = new State[Count];
     readonly string[] m_HudId = new string[Count];
     readonly bool[] m_Announced = new bool[Count];
+    readonly float[] m_ShownAt = new float[Count];
+    readonly bool[] m_Hinted = new bool[Count];
+    float m_Hint2At = -1f;
+    bool m_Hinted2;
     int m_Gen;
     float m_QuietUntil, m_NextShowAt, m_AnnounceUntil;
     bool m_WasShowingMessage;
@@ -145,6 +165,35 @@ public class SnakeRoomQuests : MonoBehaviour
     {
         if (!string.IsNullOrEmpty(msgEnter) && msgEnter.Contains("מזל שלמדנו את לחש הלומוס"))
             msgEnter = "חשוך פה... טוב שלמדנו לחש שיפתור את הבעיה!";
+        ForceTexts();
+    }
+
+    // Stage 15: the later stages (7, 9) write their own texts into this component when the game starts, so the wording is set again every frame.
+    void ForceTexts()
+    {
+        if (!hardTexts)
+            return;
+        hintAfterSeconds = HintSeconds;       // a scene may hold an old value (60)
+        aim2AfterSeconds = HintSeconds;
+        stepLumos = "האירו את החדר";
+        stepFlames = "כבו את הלהבות סביב המגן";
+        stepShield = "העבירו את המגן אל המעמד";
+        stepAim = "מצאו דרך להביס את הבסיליסק על ידי כיוון המגן בעזרת לחש שלמדנו";
+        msgGreen = "המגן מוקף בלהבות!";
+        msgLevi = "כנראה שצריך להעביר את המגן אל המעמד!";
+    }
+
+    string HintOf(int i)
+    {
+        switch (i)
+        {
+            case 0: return hintLumos;
+            case 1: return hintFire;
+            case 2: return hintFlames;
+            case 3: return hintShield;
+            case 4: return hintAim;
+            default: return null;
+        }
     }
 
     void OnEnable() { Hook(); }
@@ -207,7 +256,12 @@ public class SnakeRoomQuests : MonoBehaviour
             m_HudId[0] = reuse;
             m_State[0] = State.Shown;
             m_Announced[0] = true;
+            m_ShownAt[0] = Time.time;
         }
+        for (int k = 0; k < Count; k++)
+            m_Hinted[k] = false;
+        m_Hinted2 = false;
+        m_Hint2At = -1f;
 
         // stage 10: after a petrify the fire task and the shield task are shown big in the middle again, in order (fire first)
         m_Announced[1] = false;
@@ -226,6 +280,7 @@ public class SnakeRoomQuests : MonoBehaviour
 
     void Update()
     {
+        ForceTexts();
         var hud = GameHUD.Instance;
         if (room == null || basilisk == null || hud == null)
         {
@@ -367,6 +422,24 @@ public class SnakeRoomQuests : MonoBehaviour
             {
                 Complete(hud, i);
             }
+            else if (m_State[i] == State.Shown && !m_Hinted[i] && open && !string.IsNullOrEmpty(HintOf(i))
+                     && Time.time - m_ShownAt[i] >= hintAfterSeconds && m_Pending.Count == 0)
+            {
+                // stage 13: the player is stuck - the task itself never names the spell, so after a minute one soft hint at the bottom
+                m_Hinted[i] = true;
+                int step = i;
+                Say(HintOf(i), () => m_State[step] == State.Shown && !room.IsDead);
+                if (i == 4)
+                {
+                    m_Hint2At = Time.time + aim2AfterSeconds;
+                    m_Hinted2 = false;
+                }
+            }
+            else if (i == 4 && m_State[i] == State.Shown && m_Hinted[i] && !m_Hinted2 && m_Hint2At > 0f && Time.time >= m_Hint2At && open && m_Pending.Count == 0)
+            {
+                m_Hinted2 = true;
+                Say(hintAim2, () => m_State[4] == State.Shown && !room.IsDead);
+            }
         }
 
         FlushMessages();
@@ -393,6 +466,8 @@ public class SnakeRoomQuests : MonoBehaviour
         m_Announced[i] = true;
         m_HudId[i] = id;
         m_State[i] = State.Shown;
+        m_ShownAt[i] = Time.time;
+        m_Hinted[i] = false;
     }
 
     void Complete(GameHUD hud, int i)

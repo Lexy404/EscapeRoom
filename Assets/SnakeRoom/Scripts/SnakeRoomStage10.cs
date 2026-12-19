@@ -111,11 +111,15 @@ public class SnakeRoomStage10 : MonoBehaviour
         while (true)
         {
             yield return wait;
+            // stage 17 (integration): only while the player is in this room, and only OUR tasks (ids "sr6e_..."): the other rooms' HUD is not touched
+            var room = SnakeRoomController.Current;
+            if (room == null || !room.PlayerInside)
+                continue;
             foreach (var t in FindObjectsByType<TextMeshPro>(FindObjectsSortMode.None))
             {
                 if (t == null || !t.gameObject.activeInHierarchy)
                     continue;
-                if (!t.name.StartsWith("Task_"))
+                if (!t.name.StartsWith("Task_sr6e_") && t.transform.Find("Stage10_Strike") == null)
                     continue;
                 Transform existing = t.transform.Find("Stage10_Strike");
                 bool struck = (t.fontStyle & FontStyles.Strikethrough) != 0;

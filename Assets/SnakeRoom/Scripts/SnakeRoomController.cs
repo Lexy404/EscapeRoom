@@ -206,7 +206,7 @@ public class SnakeRoomController : MonoBehaviour
     void Start()
     {
         m_GateClosed = gate.position;
-        bool teleport = teleportOnStart && (!teleportOnlyInTestScene || SnakeRoomUtil.IsTestScene);
+        bool teleport = teleportOnStart && (!teleportOnlyInTestScene || SnakeRoomUtil.IsTestScene) && !SnakeRoomLobby.StartsInLobby;      // stage 15: the player starts in the lobby
         ResetRoom(teleport, false);
     }
 
@@ -307,22 +307,34 @@ public class SnakeRoomController : MonoBehaviour
 
     // ---------------------------------------------------------------- room air (fog + ambient), local to this room
 
+    public float airFadeDistance = 4.5f;     // stage 17: the light of the outside fades into the room's darkness over the last metres before the doorway
+    float m_AirBlend;
+
     void LateUpdate()
     {
         var cam = Camera.main;
-        bool inside = false;
+        float target = 0f;
         if (darkAir && cam != null)
         {
             Vector3 p = transform.InverseTransformPoint(cam.transform.position) - Vector3.up * roomCenterHeight;
-            inside = Mathf.Abs(p.x) < roomHalfSize.x && Mathf.Abs(p.y) < roomHalfSize.y && Mathf.Abs(p.z) < roomHalfSize.z;
+            // distance from the player to the room's box (0 inside)
+            float dx = Mathf.Max(0f, Mathf.Abs(p.x) - roomHalfSize.x);
+            float dy = Mathf.Max(0f, Mathf.Abs(p.y) - roomHalfSize.y);
+            float dz = Mathf.Max(0f, Mathf.Abs(p.z) - roomHalfSize.z);
+            float d = Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
+            target = Mathf.Clamp01(1f - d / airFadeDistance);
+            target = target * target * (3f - 2f * target);               // smooth start and end
+            if (SnakeRoomEntranceDoor.NearDoor)
+                target = 1f;           // stage 13: the entrance door is opening: the room is dark from the first crack (not lit by the corridor)
         }
-        if (inside)
-            ApplyAir();
+        m_AirBlend = Mathf.MoveTowards(m_AirBlend, target, Time.unscaledDeltaTime * 1.2f);
+        if (m_AirBlend > 0.001f)
+            ApplyAir(m_AirBlend);
         else
             RestoreAir();
     }
 
-    void ApplyAir()
+    void ApplyAir(float k)
     {
         if (!m_AirApplied)
         {
@@ -336,18 +348,26 @@ public class SnakeRoomController : MonoBehaviour
             m_SavedProbe = RenderSettings.ambientProbe;
             m_AirApplied = true;
         }
-        else if (RenderSettings.fogColor == fogColor && RenderSettings.fogDensity == fogDensity)
+        // the outside values (what it was before we touched it)
+        Color outAmbient = m_SavedAmbient;
+        if (m_SavedAmbientMode != UnityEngine.Rendering.AmbientMode.Flat)
         {
-            return;     // already ours (someone else may overwrite it, then we set it again)
+            var dirs = new Vector3[] { Vector3.up };
+            var cols = new Color[1];
+            m_SavedProbe.Evaluate(dirs, cols);
+            outAmbient = cols[0];
         }
+        float outDensity = m_SavedFog ? m_SavedFogDensity : 0f;
+        Color outFog = m_SavedFog ? m_SavedFogColor : fogColor;
+        Color amb = Color.Lerp(outAmbient, ambientColor, k);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Exponential;
-        RenderSettings.fogColor = fogColor;
-        RenderSettings.fogDensity = fogDensity;
+        RenderSettings.fogColor = Color.Lerp(outFog, fogColor, k);
+        RenderSettings.fogDensity = Mathf.Lerp(outDensity, fogDensity, k);
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-        RenderSettings.ambientLight = ambientColor;
+        RenderSettings.ambientLight = amb;
         var probe = new UnityEngine.Rendering.SphericalHarmonicsL2();
-        probe.AddAmbientLight(ambientColor);
+        probe.AddAmbientLight(amb);
         RenderSettings.ambientProbe = probe;
     }
 
@@ -363,6 +383,63 @@ public class SnakeRoomController : MonoBehaviour
         RenderSettings.ambientMode = m_SavedAmbientMode;
         RenderSettings.ambientLight = m_SavedAmbient;
         RenderSettings.ambientProbe = m_SavedProbe;
+    }
+
+    // ---------------------------------------------------------------- stage 17: entering from the main scene
+
+    /// <summary>
+    /// For the main scene (EscapeRoom_Main): brings the player to the start of the room (the lobby), with the wand light off.
+    /// Call it from the transition into Room 4, or use EnterRoomWithFade(). Makes sure that Aguamenti and Glacius exist on the wand, and that
+    /// Incendio and Aguamenti are known (as the room needs them). Leviosa is never unlocked here: Room 1 does that.
+    /// </summary>
+    public void EnterRoom()
+    {
+        SnakeRoomIntegration.InstallSpells();
+        var wand = Wand.Instance;
+        if (wand != null)
+        {
+            wand.UnlockSpell("incendio", false, false);
+            wand.UnlockSpell("aguamenti", false, false);
+            var lumos = wand.FindSpell<LumosSpell>();
+            if (lumos != null && lumos.IsLit)
+                lumos.SetLit(false, false);
+        }
+        var lobby = GetComponentInChildren<SnakeRoomLobby>(true);
+        if (lobby != null && lobby.spawn != null)
+        {
+            ResetRoom(false, false);
+            SnakeRoomLobby.PlaceAt(lobby.spawn);
+        }
+        else
+        {
+            ResetRoom(true, false);
+        }
+        m_LastOverlay = -1f;
+    }
+
+    /// <summary>Like EnterRoom(), with a short fade to dark and back (the same dark view the room uses for the stone gaze).</summary>
+    public void EnterRoomWithFade()
+    {
+        StartCoroutine(EnterRoutine());
+    }
+
+    IEnumerator EnterRoutine()
+    {
+        for (float t = 0f; t < 0.6f; t += Time.deltaTime)
+        {
+            SetStoneAmount(t / 0.6f);
+            yield return null;
+        }
+        SetStoneAmount(1f);
+        EnterRoom();
+        yield return new WaitForSeconds(0.25f);
+        for (float t = 0f; t < 0.8f; t += Time.deltaTime)
+        {
+            SetStoneAmount(1f - t / 0.8f);
+            yield return null;
+        }
+        SetStoneAmount(0f);
+        m_LastOverlay = -1f;
     }
 
     // ---------------------------------------------------------------- called by the other parts

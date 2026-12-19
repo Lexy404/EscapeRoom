@@ -46,7 +46,7 @@ public class ShieldTarget : SpellTarget
     [Tooltip("The line shown when the shield is lifted.")]
     public string liftedMessage = "המגן באוויר! הובילו אותו בשרביט אל המעמד המואר";
     [Tooltip("The line shown when the player let it go before reaching the pedestal.")]
-    public string droppedMessage = "המגן חזר למקומו. הטילו לביוסה כדי להרים אותו שוב";
+    public string droppedMessage = "המגן חזר למקומו";
 
     bool m_Carried;
     float m_Hold = 3f;
@@ -165,13 +165,8 @@ public class ShieldTarget : SpellTarget
         if (glow != null && glow.activeSelf)
             ApplyRim(m_RimProgress);
         // A gentle reminder, in case the player does not know what to do next.
-        if (IsPlaced && !IsAiming && Time.time >= m_NextHint)
-        {
-            m_NextHint = Time.time + hintEverySeconds;
-            // Only when nothing else is on screen, so reminders never pile up.
-            if (GameHUD.Instance == null || !GameHUD.Instance.IsShowingMessage)
-                Say("המגן במקום! הטילו שוב Leviosa על המגן ואז כוונו את המבט אל עיני הנחש", messageSeconds);
-        }
+        // Stage 16: no repeating reminder any more. The line "the shield is on the pedestal..." is shown once, when the shield lands
+        // (the tasks / SnakeRoomQuests give the hints after a minute).
     }
 
     // Stage 4d: while the tail is warning the player, the warning has priority: an instruction waits (it is shown again afterwards).
@@ -231,6 +226,7 @@ public class ShieldTarget : SpellTarget
     /// <summary>Stage 4d: shows the instruction again if the tail's warning took it away (and it still applies).</summary>
     public void ResumeInstruction()
     {
+        return;           // stage 16: an instruction that was taken away by a warning is NOT shown again (it appears once only)
         if (!m_Interrupted || !IsPlaced || string.IsNullOrEmpty(m_LastText))
             return;
         if (GameHUD.Instance != null && GameHUD.Instance.IsShowingMessage)
@@ -253,7 +249,6 @@ public class ShieldTarget : SpellTarget
             {
                 IsAiming = true;
                 HideMessage();                  // the reminder goes away; no more reminders after this
-                Say("אתם מוגנים! כוונו את המגן אל עיני הבסיליסק.", messageSeconds);
             }
             return;
         }
@@ -375,7 +370,7 @@ public class ShieldTarget : SpellTarget
         m_NextHint = Time.time + Mathf.Max(8f, firstReminderAfterSeconds);   // stage 6f: reminders come much later (the first instruction is shown at once below)
         m_LandingPending = true;
         m_LandingEndAt = 0f;
-        Say("המגן במקום! הטילו שוב Leviosa על המגן ואז כוונו את המבט אל עיני הנחש", landingMessageSeconds);   // stage 6f: short, at the bottom, BEFORE the big task
+        Say("המגן במעמד! אנסה להשתמש בו כדי להביס את הבסיליסק", landingMessageSeconds);   // stage 6f: short, at the bottom, BEFORE the big task
     }
 
     /// <summary>Called by the snake while aiming: tilts the shield so it seems to bounce the light towards where the player aims,
