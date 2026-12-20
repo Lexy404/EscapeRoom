@@ -69,3 +69,21 @@ To connect Claude Code in VS Code to the Unity Editor (MCP for Unity), follow [D
 - Whisper sound (`Assets/Audio/Dungeon/SFX_DoorWhisper.wav`, trimmed) by **u_5hx6qi66bg**, Pixabay.
 - Door opening sound (`SFX_GateSwing.wav`, `SFX_GateSlam.wav`, edited): Pixabay.
 - *First Person hands rigged* by **DavidFischer**, Sketchfab, CC BY 4.0.
+
+### Room 3 (the hall of spirits)
+
+Room 3 was started by **Hadas** (the prophecy puzzle, the orbs and the first layout) and rebuilt by Aleksandr.
+
+This is a student project for a university course, not a commercial game. Some room 3 content was
+found online and its author or license is not known to us. If you are the author of any of it and
+want it credited differently or removed, please open an issue.
+
+- Crow, owl and dragon spirits (`Assets/Art/Dungeon/Meshes/Room3/Spirit_*.asset`): reworked from
+  free Sketchfab models; the original authors and licenses are unknown to us.
+- Night sky (`T_NebulaSky.jpg`) and the hall's empire chandelier: found online, author unknown.
+- Spirit sounds (`Assets/Audio/Dungeon/Room3/`): cut and mixed from downloaded sound effects, author unknown.
+- Orb visions (`Assets/Materials/Dungeon/Room3/Textures/Visions/`):
+  - the staircase and the door (knock): Freepik, free with attribution;
+  - the Dementor, the vampire, the Mirror of Erised, the ghoul, the spider and the basilisk:
+    Harry Potter concept art, film stills and fan art. They belong to their authors and to the
+    Wizarding World rights holders and are used here only as small, blurred visions in a student project.
