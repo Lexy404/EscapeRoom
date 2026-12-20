@@ -861,7 +861,7 @@ public static class Room3Builder
         var lectern = Place(VariantPath, root.transform, new Vector3(-0.78f, 0f, 11.5f), -90f, 1f, "SpellBookLectern_Aguamenti");
         var book = lectern != null ? lectern.GetComponentInChildren<SpellBook>(true) : null;
         BuildProps(root.transform);
-        BuildCeilingRibs(root.transform);
+        // No ribs under the vault: the night sky opens over the hall unbroken (EnchantedCeiling).
         BuildLabStory(root.transform);
         var notesRoot = root.transform.Find("VoldemortNotes");
         BuildLocalLights(root.transform, notesRoot);

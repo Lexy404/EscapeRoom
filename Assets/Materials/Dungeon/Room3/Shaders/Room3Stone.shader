@@ -55,6 +55,8 @@ Shader "EscapeRoom/Room3Stone"
         _MossLow ("More moss near the floor", Range(0, 1)) = 0
         [Toggle] _LightSeams ("Light cracks, no moss (dark stone with pale veins)", Float) = 0
         _SeamColor ("Crack colour when light", Color) = (0.72, 0.72, 0.7, 1)
+        [Toggle] _VertexLight ("Baked lamp light in the vertex colours (the pier lamps of the hall)", Float) = 0
+        [Toggle] _VertexAO ("Baked occlusion in the vertex colours' red (carved stone: crevices darker)", Float) = 0
         _Dust ("Dust on surfaces facing up (needs the grime map)", Range(0, 1)) = 0
         _DustAbove ("No dust below this height (m), e.g. inside a cupboard", Float) = -100
         [Toggle] _DustFlat ("Dust only on level surfaces", Float) = 0
@@ -100,6 +102,8 @@ Shader "EscapeRoom/Room3Stone"
             half _MossLow;
             half _LightSeams;
             half4 _SeamColor;
+            half _VertexLight;
+            half _VertexAO;
             half _Dust;
             float _DustAbove;
             half _DustFlat;
@@ -107,6 +111,7 @@ Shader "EscapeRoom/Room3Stone"
             half4 _DustColor;
         CBUFFER_END
         float4x4 _DungeonWorldToLocal;
+        half _R3LampFlicker; // set by HallLamps: the baked lamp light breathes with the flames (0 = steady)
         ENDHLSL
 
         Pass
@@ -141,6 +146,7 @@ Shader "EscapeRoom/Room3Stone"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
+                half4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -154,6 +160,7 @@ Shader "EscapeRoom/Room3Stone"
                 half3 normalWS : TEXCOORD4;
                 float2 wearUV : TEXCOORD5;
                 float3 grimeUV : TEXCOORD6; // z = height above the floor (m)
+                half ao : TEXCOORD7;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -240,6 +247,10 @@ Shader "EscapeRoom/Room3Stone"
 
                 Light mainLight = GetMainLight();
                 output.lighting = mainLight.color * saturate(dot(normalWS, mainLight.direction)) + SampleSH(normalWS);
+                // the pier lamps, baked per vertex by the shelf builder (static stone, static lamps: free on Quest)
+                if (_VertexLight > 0.5)
+                    output.lighting += input.color.rgb * (1.0 + _R3LampFlicker);
+                output.ao = _VertexAO > 0.5 ? input.color.r : 1.0;
                 output.fogFactor = ComputeFogFactor(pos.positionCS.z);
                 return output;
             }
@@ -248,6 +259,7 @@ Shader "EscapeRoom/Room3Stone"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
+                albedo.rgb *= input.ao;
                 if (_WearStrength > 0.001)
                 {
                     half2 wear = SAMPLE_TEXTURE2D(_WearMap, sampler_WearMap, input.wearUV).rg * _WearStrength;

@@ -135,7 +135,11 @@ public class Levitatable : MonoBehaviour
     {
         if (!IsCarried && m_PlayerIgnored && (m_Player == null || !m_Player.bounds.Intersects(Bounds)))
             IgnorePlayer(false);
-        if (transform.localPosition.y < m_HomePosition.y - (goneWhenFallen ? 6.5f : 4f))
+        // Fallen through the floor: back home (or gone). Never while it is carried (Leviosa may take it far below where
+        // it stood: an orb from a high shelf, carried down on a spirit's back), nor while a script holds it frozen in
+        // place (that orb set into a holder on a pillar): neither is falling.
+        bool held = Body != null && Body.constraints == RigidbodyConstraints.FreezeAll && !Body.useGravity;
+        if (!IsCarried && !held && transform.localPosition.y < m_HomePosition.y - (goneWhenFallen ? 6.5f : 4f))
         {
             if (goneWhenFallen)
                 gameObject.SetActive(false);

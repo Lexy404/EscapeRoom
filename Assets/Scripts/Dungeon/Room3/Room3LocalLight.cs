@@ -57,6 +57,14 @@ public class Room3LocalLight : MonoBehaviour
         Upload();
     }
 
+    /// <summary>Set up a light made at run time (a dark spirit's own glow): its colour, strength and reach.</summary>
+    public void Configure(Color c, float strength, float reach)
+    {
+        color = c;
+        intensity = strength;
+        range = reach;
+    }
+
     /// <summary>On / off with the fade (a brazier calls this).</summary>
     public void SetOn(bool on) => Target = on ? 1f : 0f;
 

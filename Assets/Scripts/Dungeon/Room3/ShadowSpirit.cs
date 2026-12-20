@@ -21,7 +21,7 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
     /// <summary>Raven: a crow's body with torn wings of smoke; Hound: the owl (its own wings beat in the shader);
     /// Serpent: the coiled dragon (it writhes in the shader). The names stay for the saved data.</summary>
     public enum Kind { Raven, Hound, Serpent }
-    enum Mode { Dormant, Forming, Circling, Windup, Swoop, Strike, Approach, Breath, Retreat, Fleeing, Dying, Dead }
+    enum Mode { Dormant, Forming, Circling, Windup, Swoop, Strike, Approach, Breath, Retreat, Fleeing, Dying, Dead, Tame }
 
     [SerializeField] private Kind kind;
     [SerializeField] private float scale = 1f;
@@ -31,6 +31,16 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
     [Tooltip("EscapeRoom/DungeonDust, dark: the smoke.")]
     [SerializeField] private Material smokeMaterial;
     [SerializeField] private Color eyeColor = new Color(1f, 0.08f, 0.03f);
+    [Tooltip("The glow round its outline (alpha 0 = the material's own).")]
+    [SerializeField] private Color rimColor = new Color(0f, 0f, 0f, 0f);
+    [Tooltip("The dark form's outline: how bright its brightest channel is (its hue kept; above 1 it would clip).")]
+    [SerializeField] private float rimBrightness = 1f;
+    [Tooltip("The dark form's outline width: the rim falloff power (3 = thin, as purified; lower = wider).")]
+    [SerializeField] private float darkRimPower = 3.5f;
+    [Tooltip("The dark form carries its own light like a lantern: it lights the walls, floor and shelves around it in its "
+        + "outline's colour (the room's shader light, cheap on the Quest), so it is seen coming.")]
+    [SerializeField] private float lanternIntensity = 8f;
+    [SerializeField] private float lanternRange = 7f;
 
     [Header("Body from a model (else built in code)")]
     [Tooltip("The body (+z forward, +y up, metres; vertex colour R = wing beat, G = body wave, A = wispy).")]
@@ -40,6 +50,12 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
     [Tooltip("A painted eye (almond, slit pupil): the eyes sit on the head, turned this far out to the sides (degrees), instead of soft glowing dots.")]
     [SerializeField] private Texture2D eyeTexture;
     [SerializeField] private float eyeYaw = 55f;
+    [Tooltip("Eyeballs shaped to the model's sockets (vertices around modelEyeL / R): set into the head instead of painted cards.")]
+    [SerializeField] private Mesh eyeMeshL, eyeMeshR;
+    [Tooltip("EscapeRoom/SpiritEye: for the shaped eyeballs.")]
+    [SerializeField] private Material eyeMaterial;
+    [Tooltip("The model's wispiness (vertex alpha) around the sockets: the eyes sway with the head by the same amount.")]
+    [SerializeField] private float eyeWisp = 0.05f;
     [SerializeField] private Vector3 modelHitCenter;
     [SerializeField] private float modelHitRadius = 0.9f;
     [Tooltip("Raven only: where the torn smoke wings grow from.")]
@@ -50,6 +66,12 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
     [SerializeField] private float undulate = 0f;
     [Tooltip("Dragon: the model is built straight along -z and is bent along the path its head has flown.")]
     [SerializeField] private bool spine;
+    // The long body's head, pitched down from its flight direction (the model's head is raised in its rest pose).
+    [SerializeField] private float headPitch = 80f;
+    public float HeadPitch { get => headPitch; set => headPitch = value; }
+    // Lower still while it spits fire: its head bowed at the player.
+    [SerializeField] private float breathHeadDrop = 25f;
+    float m_HeadDrop;
     [Tooltip("The straight body's length (model metres).")]
     [SerializeField] private float spineLength = 7.5f;
     [Tooltip("The wave that runs down the body: sideways (m) and how many waves along it.")]
@@ -108,9 +130,11 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
     static readonly int s_SpineOn = Shader.PropertyToID("_SpineOn");
     static readonly int s_SpineStep = Shader.PropertyToID("_SpineStep");
     static readonly int s_SpineScale = Shader.PropertyToID("_SpineScale");
+    static readonly int s_HeadBow = Shader.PropertyToID("_HeadBow");
     static readonly int s_SpinePos = Shader.PropertyToID("_SpinePos");
     static readonly int s_SpineFwd = Shader.PropertyToID("_SpineFwd");
     static readonly int s_SpineUp = Shader.PropertyToID("_SpineUp");
+    static readonly int s_ManeLag = Shader.PropertyToID("_ManeLag");
     const int SpinePoints = 24;
     readonly Vector4[] m_SpinePos = new Vector4[SpinePoints], m_SpineFwd = new Vector4[SpinePoints], m_SpineUp = new Vector4[SpinePoints];
     readonly Vector3[] m_SpineRaw = new Vector3[SpinePoints];
@@ -151,7 +175,9 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
 
     public Kind Type => kind;
     public bool IsDead => m_Mode == Mode.Dying || m_Mode == Mode.Dead;
-    public bool IsFormed => m_Mode >= Mode.Circling && !IsDead;
+    public bool IsFormed => m_Mode >= Mode.Circling && m_Mode <= Mode.Fleeing;
+    /// <summary>Purified by its pillar's fire: a friend now, moved by <see cref="SpiritRide"/>.</summary>
+    public bool IsTame => m_Mode == Mode.Tame;
     /// <summary>Lapping the hall and ready to be sent at the player.</summary>
     public bool CanAttack => m_Mode == Mode.Circling && m_ModeTime > 0.8f;
     /// <summary>On its way to the player, at them, or coming back.</summary>
@@ -199,6 +225,20 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
         m_Body = bodyMaterial != null ? new Material(bodyMaterial) : null;
         if (m_Body != null)
         {
+            m_Body.SetColor("_Rim", DarkRim());
+            m_Body.SetFloat("_RimPower", darkRimPower);
+            m_Body.SetFloat("_Tame", 0f);
+        }
+        if (lanternIntensity > 0f)
+        {
+            var go = new GameObject("Lantern");
+            go.transform.SetParent(transform, false);
+            m_Lantern = go.AddComponent<Room3LocalLight>();
+            m_Lantern.Configure(DarkRim(), lanternIntensity, lanternRange);
+            m_Lantern.SetOn(false);
+        }
+        if (m_Body != null)
+        {
             m_Body.SetFloat(s_FlapPivot, flapPivot);
             m_Body.SetFloat(s_Undulate, model != null && !spine ? undulate : 0f);
             m_Body.SetFloat(s_SpineOn, spine ? 1f : 0f);
@@ -212,6 +252,12 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
             m_WingR = Part("WingR", transform, m_Parts.shoulderR, m_Parts.wingR);
             m_OuterL = Part("WingOuterL", m_WingL, m_Parts.elbowL, m_Parts.wingOuterL);
             m_OuterR = Part("WingOuterR", m_WingR, m_Parts.elbowR, m_Parts.wingOuterR);
+            if (model != null)
+            {
+                // The model's shoulders flow into the wings along a concave sleeve.
+                Part("WingRootL", m_WingL, Vector3.zero, SpiritMeshes.RavenWingRoot(-1f));
+                Part("WingRootR", m_WingR, Vector3.zero, SpiritMeshes.RavenWingRoot(1f));
+            }
         }
         if (m_Parts.jaw != null)
             m_Jaw = Part("Jaw", transform, m_Parts.jawPivot, m_Parts.jaw);
@@ -227,13 +273,16 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
             m_Segments[m_Parts.segments] = Part("Tail", transform, Vector3.zero, m_Parts.tailTip);
         }
 
-        m_Eye = glowMaterial != null ? new Material(glowMaterial) : null;
+        m_Shaped = model != null && eyeMeshL != null && eyeMeshR != null && eyeMaterial != null;
+        m_Eye = m_Shaped ? new Material(eyeMaterial) : glowMaterial != null ? new Material(glowMaterial) : null;
         if (m_Eye != null && eyeTexture != null)
             m_Eye.mainTexture = eyeTexture;
         m_NextBlink = Time.time + Random.Range(2f, 5f);
         var quad = QuadMesh();
-        m_EyeL = Eye("EyeL", m_Parts.eyeL, quad);
-        m_EyeR = Eye("EyeR", m_Parts.eyeR, quad);
+        m_EyeL = Eye("EyeL", m_Parts.eyeL, m_Shaped ? eyeMeshL : quad);
+        m_EyeR = Eye("EyeR", m_Parts.eyeR, m_Shaped ? eyeMeshR : quad);
+        if (m_Shaped)
+            m_EyeL.localScale = m_EyeR.localScale = Vector3.one;
 
         m_Smoke = Particles("Smoke", smokeMaterial, 160);
         m_Fire = Particles("Fire", glowMaterial, 120);
@@ -324,6 +373,7 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
     }
 
     static Mesh s_Quad;
+    bool m_Shaped;
 
     static Mesh QuadMesh()
     {
@@ -447,6 +497,92 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
         m_Form = m_Burn = m_Fear = m_EyeLevel = m_Pitch = 0f;
         m_Velocity = Vector3.zero;
         transform.localScale = Vector3.one * scale;
+        TameFade = 1f;
+        if (m_Body != null && bodyMaterial != null)
+        {
+            // dark again, if it had been purified
+            m_Body.SetColor("_Body", bodyMaterial.GetColor("_Body"));
+            m_Body.SetColor("_Rim", DarkRim());
+            m_Body.SetFloat("_RimPower", darkRimPower);
+            m_Body.SetFloat("_Tame", 0f);
+        }
+        Apply();
+    }
+
+    /// <summary>
+    /// Reborn out of its pillar's fire, purified: the body filled with its own colour (<paramref name="fill"/>, a
+    /// little darker than the <paramref name="rim"/>), no claws, no fear of the light; it can't be hurt. From now on
+    /// whoever drives it (<see cref="SpiritRide"/>) sets its pose every frame; it only lives (wings, body, eyes) and
+    /// sheds sparks of its colour. <paramref name="size"/> scales it up so a rider fits on its back.
+    /// </summary>
+    public void Purify(Vector3 at, Color fill, Color rim, float size)
+    {
+        Build();
+        SetMode(Mode.Tame);
+        m_Birth = at;
+        m_LastPos = at;
+        transform.position = at;
+        m_TameScale = scale * size;
+        transform.localScale = Vector3.one * m_TameScale * 0.2f;
+        m_Form = m_Burn = m_Fear = m_EyeLevel = 0f;
+        m_Velocity = Vector3.zero;
+        m_TameColor = rim;
+        ResetPath();
+        if (m_Body != null)
+        {
+            m_Body.SetColor("_Body", fill);
+            m_Body.SetColor("_Rim", rim * 1.6f);
+            m_Body.SetFloat("_RimPower", 3f); // purified: the outline as it was tuned
+            m_Body.SetFloat("_Tame", 1f);
+        }
+        if (m_Collider != null)
+            m_Collider.enabled = false;
+        BodyHits(false);
+        Show(true);
+        if (gather != null)
+            m_Audio.PlayOneShot(gather, 0.7f);
+    }
+
+    /// <summary>A long body that follows its head's path (the dragon).</summary>
+    public bool IsLong => spine;
+
+    /// <summary>Its glow (the fire puffs' material).</summary>
+    public Material GlowMaterial => glowMaterial;
+
+    /// <summary>A random point in its body (along the spine for a long one).</summary>
+    public Vector3 BodyPoint()
+    {
+        if (spine)
+            return (Vector3)m_SpinePos[Random.Range(0, SpinePoints)] + Random.insideUnitSphere * 0.15f * m_TameScale;
+        float r = m_Parts != null ? m_Parts.hitRadius : 0.4f;
+        return Center + Random.insideUnitSphere * r * 0.6f * m_TameScale;
+    }
+
+    /// <summary>Tame: fades away (0 = gone) when its work is done.</summary>
+    public float TameFade { get; set; } = 1f;
+
+    float m_TameScale = 1f;
+    Color m_TameColor;
+    Vector3 m_LastPos;
+
+    void TameUpdate(float dt)
+    {
+        m_Form = Mathf.Min(Mathf.Clamp01(m_ModeTime / 2.2f), TameFade);
+        m_EyeLevel = Mathf.Clamp01((m_Form - 0.6f) * 2.5f);
+        transform.localScale = Vector3.one * m_TameScale * Mathf.Lerp(0.2f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(m_ModeTime / 2.2f)));
+        var v = (transform.position - m_LastPos) / Mathf.Max(dt, 1e-4f);
+        m_LastPos = transform.position;
+        m_Velocity = Vector3.Lerp(m_Velocity, v, dt * 6f);
+        m_JawOpen = Mathf.MoveTowards(m_JawOpen, 0.1f, dt * 2f);
+        Animate(dt);
+        // Sparks of its colour drift off it (fire puffs; few: cheap on the Quest).
+        if (m_Fire != null && m_Form > 0.05f)
+            for (m_Smoked += dt * (4f + m_Velocity.magnitude * 2f) * m_Form; m_Smoked >= 1f; m_Smoked -= 1f)
+            {
+                var at = spine ? (Vector3)m_SpinePos[Random.Range(0, SpinePoints)] : Center + Random.insideUnitSphere * m_Parts.hitRadius * 0.6f * m_TameScale;
+                Puff(m_Fire, at, Vector3.up * 0.3f - m_Velocity * 0.1f + Random.insideUnitSphere * 0.2f, Random.Range(0.06f, 0.16f) * m_TameScale,
+                    Random.Range(0.8f, 1.6f), Color.Lerp(m_TameColor, Color.white, Random.Range(0.1f, 0.5f)));
+            }
         Apply();
     }
 
@@ -496,6 +632,11 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
             return;
         float dt = Time.deltaTime;
         m_ModeTime += dt;
+        if (m_Mode == Mode.Tame)
+        {
+            TameUpdate(dt);
+            return;
+        }
         var head = Head();
         Vector3 want = Vector3.zero;
         float accel = acceleration;
@@ -896,6 +1037,9 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
             m_WingR.localRotation = Quaternion.Euler(0f, sweep, raise);
             m_OuterL.localRotation = Quaternion.Euler(0f, -sweep * 0.6f, -outer);
             m_OuterR.localRotation = Quaternion.Euler(0f, sweep * 0.6f, outer);
+            // The model's shoulders (vertex colour R) rise and fall with the wings that grow out of them.
+            if (model != null && m_Body != null)
+                m_Body.SetFloat(s_Flap, raise * Mathf.Deg2Rad);
         }
         if (model != null && kind == Kind.Hound && m_Body != null)
         {
@@ -912,7 +1056,11 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
         if (m_Segments != null)
             FollowPath(speed);
         if (spine)
+        {
+            bool spitting = m_Mode == Mode.Approach || m_Mode == Mode.Breath;
+            m_HeadDrop = Mathf.MoveTowards(m_HeadDrop, spitting ? breathHeadDrop : 0f, dt * 40f);
             Spine();
+        }
     }
 
     /// <summary>
@@ -924,7 +1072,9 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
         var head = transform.position;
         if (m_Path.Count == 0 || (m_Path[0] - head).sqrMagnitude > 0.0025f)
             m_Path.Insert(0, head);
-        float total = spineLength * scale, step = total / (SpinePoints - 1);
+        // Its current size (a purified spirit grows out of the fire): the body bends at the same scale as the head.
+        float size = transform.localScale.x;
+        float total = spineLength * size, step = total / (SpinePoints - 1);
         float need = total + 1f, walked = 0f;
         for (int i = 1; i < m_Path.Count; i++)
         {
@@ -935,6 +1085,8 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
                 break;
             }
         }
+        if (m_Mode == Mode.Tame)
+            Relax(need, size);
         float t = Time.time;
         for (int i = 0; i < SpinePoints; i++)
             m_SpineRaw[i] = i == 0 ? head : PathPoint(i * step);
@@ -948,14 +1100,26 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
             // The neck stays steadier than the tail; the wave travels from the head backwards.
             float k = Mathf.SmoothStep(0f, 1f, i / 5f) * (1f + 0.4f * i / SpinePoints);
             float phase = t * 2.4f - (i * step / total) * spineWaves * Mathf.PI * 2f + m_Seed;
-            m_SpinePos[i] = m_SpineRaw[i] + (side * Mathf.Sin(phase) + up * (0.35f * Mathf.Cos(phase * 0.8f))) * (spineWave * scale * k);
+            m_SpinePos[i] = m_SpineRaw[i] + (side * Mathf.Sin(phase) + up * (0.35f * Mathf.Cos(phase * 0.8f))) * (spineWave * size * k);
         }
         m_SpinePos[0] = head;
+        // A stiff neck: the first stretch of the body runs straight back from the head, the bend starts behind it.
+        // Else, rising steeply (out of the fire), the neck points up right behind the head and the head, lying between
+        // those two points of the spine, is bent up with it: its face thrown back to the ceiling.
+        // The neck as far as the mane runs down it (four points) turns with the head, as one piece: else the mane
+        // followed the body, not the head.
+        var back = -transform.forward;
+        for (int i = 1; i <= 4; i++)
+            m_SpinePos[i] = head + back * (i * step);
+        m_SpinePos[5] = Vector3.Lerp((Vector3)m_SpinePos[5], head + back * (5f * step), 0.6f);
+        m_SpinePos[6] = Vector3.Lerp((Vector3)m_SpinePos[6], head + back * (6f * step), 0.25f);
         for (int i = 0; i < SpinePoints; i++)
         {
             Vector3 fwd, u;
             if (i == 0)
             {
+                // The head's bow is turned in the shader (Bow), the whole head at once: not here, where it bent
+                // only the front of the head and left the mane behind.
                 fwd = transform.forward;
                 u = transform.up;
             }
@@ -963,7 +1127,18 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
             {
                 fwd = (Vector3)(m_SpinePos[i - 1] - m_SpinePos[i]);
                 fwd = fwd.sqrMagnitude > 1e-6f ? fwd.normalized : (Vector3)m_SpineFwd[i - 1];
-                u = Vector3.Lerp(transform.up, Vector3.up, Mathf.Clamp01(i / 4f));
+                // Its back up, as far as the body's direction allows: where the body runs straight up or down (out of
+                // the fire) "up" is along it, so the previous point's up is carried on instead (never zero: a zero up
+                // turned the body inside out).
+                var want = Vector3.Lerp(transform.up, Vector3.up, Mathf.Clamp01(i / 4f));
+                var prevUp = (Vector3)m_SpineUp[i - 1];
+                var a = want - fwd * Vector3.Dot(want, fwd);
+                var b = prevUp - fwd * Vector3.Dot(prevUp, fwd);
+                float trust = Mathf.Clamp01((a.magnitude - 0.25f) / 0.35f);
+                u = Vector3.Slerp(b.sqrMagnitude > 1e-6f ? b.normalized : Vector3.Cross(fwd, transform.right).normalized,
+                    a.sqrMagnitude > 1e-6f ? a.normalized : b.normalized, trust);
+                if (u.sqrMagnitude < 1e-6f)
+                    u = Vector3.Cross(fwd, transform.right).normalized;
             }
             m_SpineFwd[i] = fwd;
             m_SpineUp[i] = u;
@@ -981,8 +1156,12 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
                     if (r != null && r.sharedMaterial == m_Body)
                         m_SpineRenderers.Add(r);
             }
+            m_SpineStep = step;
             m_SpineBlock.SetFloat(s_SpineStep, step);
-            m_SpineBlock.SetFloat(s_SpineScale, scale);
+            m_SpineBlock.SetFloat(s_SpineScale, size);
+            m_SpineBlock.SetFloat(s_HeadBow, headPitch + m_HeadDrop);
+            ManeLag();
+            m_SpineBlock.SetVector(s_ManeLag, m_ManeLag);
             m_SpineBlock.SetVectorArray(s_SpinePos, m_SpinePos);
             m_SpineBlock.SetVectorArray(s_SpineFwd, m_SpineFwd);
             m_SpineBlock.SetVectorArray(s_SpineUp, m_SpineUp);
@@ -998,7 +1177,67 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
             }
     }
 
+    readonly List<Vector3> m_Relaxed = new List<Vector3>();
+
+    /// <summary>
+    /// A purified dragon hovering in place (waiting by its pillar, by its orbs): its head's path would pile up into a
+    /// crumpled knot, so the body slowly lays itself out behind the head instead - a long gentle S, the tail sagging.
+    /// </summary>
+    void Relax(float length, float size)
+    {
+        float still = 1f - Mathf.Clamp01(m_Velocity.magnitude / 0.8f);
+        if (still <= 0f || m_Path.Count == 0)
+            return;
+        float w = Mathf.Clamp01(Time.deltaTime * 1.4f * still);
+        var head = transform.position;
+        var fwd = transform.forward;
+        fwd.y = 0f;
+        fwd = fwd.sqrMagnitude > 1e-6f ? fwd.normalized : Vector3.forward;
+        var side = Vector3.Cross(Vector3.up, fwd);
+        m_Relaxed.Clear();
+        for (float d = 0f; d <= length; d += 0.15f)
+        {
+            float k = d / Mathf.Max(size, 0.1f);
+            var rest = head - fwd * d + side * (Mathf.Sin(k * 0.55f + m_Seed) * 0.45f * size * Mathf.Min(1f, d / 2f))
+                + Vector3.down * Mathf.Min(0.0085f * d * d, 0.9f);
+            m_Relaxed.Add(Vector3.Lerp(PathPoint(d), rest, w));
+        }
+        m_Path.Clear();
+        m_Path.AddRange(m_Relaxed);
+    }
+
     MaterialPropertyBlock m_SpineBlock;
+    // The mane's tips trail the head: as the head turns, they swing the other way and spring back (x sideways, y up,
+    // in the head's own frame), a spring driven by how fast the head turns.
+    Vector4 m_ManeLag;
+    Vector2 m_ManeLagVel;
+    Quaternion m_LastHeadRot = Quaternion.identity;
+    bool m_HaveHeadRot;
+
+    void ManeLag()
+    {
+        float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+        var rot = transform.rotation;
+        if (!m_HaveHeadRot) { m_LastHeadRot = rot; m_HaveHeadRot = true; }
+        // The turn since the last frame, in the head's frame: yaw about its up, pitch about its right.
+        var delta = Quaternion.Inverse(m_LastHeadRot) * rot;
+        m_LastHeadRot = rot;
+        float angle; Vector3 axis;
+        delta.ToAngleAxis(out angle, out axis);
+        if (angle > 180f) angle -= 360f;
+        var w = axis * (angle * Mathf.Deg2Rad / dt);
+        if (float.IsNaN(w.x)) w = Vector3.zero;
+        // The tips are pushed against the turn (turning right swings them left), the push capped so a sudden snap of
+        // the head does not fling them.
+        var push = new Vector2(Mathf.Clamp(-w.y, -3f, 3f), Mathf.Clamp(w.x, -3f, 3f)) * 0.14f;
+        var x = new Vector2(m_ManeLag.x, m_ManeLag.y);
+        var acc = (push - x) * 28f - m_ManeLagVel * 6f;
+        m_ManeLagVel += acc * dt;
+        x += m_ManeLagVel * dt;
+        x = Vector2.ClampMagnitude(x, 0.35f);
+        m_ManeLag = new Vector4(x.x, x.y, 0f, 0f);
+    }
+    float m_SpineStep = 0.4f;
     List<Renderer> m_SpineRenderers;
 
     void ResetPath()
@@ -1006,10 +1245,13 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
         m_Path.Clear();
         if (m_Segments == null && !spine)
             return;
-        // At first the body trails up into the chandelier, coiled out of sight.
-        float length = spine ? spineLength * scale + 1f : (m_Parts.segments + 2) * m_Parts.segmentGap * scale;
+        // At first the body trails up into the chandelier, coiled out of sight; a purified one is born out of a fire:
+        // its body still down in the flame, coiling below the bowl.
+        float length = spine ? spineLength * scale * Mathf.Max(1f, m_TameScale / scale) + 1f : (m_Parts.segments + 2) * m_Parts.segmentGap * scale;
+        bool tame = m_Mode == Mode.Tame;
         for (float d = 0f; d <= length + 0.5f; d += 0.1f)
-            m_Path.Add(m_Birth + Vector3.up * d * 0.5f + new Vector3(Mathf.Sin(d * 2.2f), 0f, Mathf.Cos(d * 2.2f)) * 0.35f * Mathf.Min(1f, d));
+            m_Path.Add(tame ? m_Birth + Vector3.down * d * 0.05f // hidden, folded up inside the flame
+                : m_Birth + Vector3.up * d * 0.5f + new Vector3(Mathf.Sin(d * 2.2f), 0f, Mathf.Cos(d * 2.2f)) * 0.35f * Mathf.Min(1f, d));
     }
 
     void FollowPath(float speed)
@@ -1059,8 +1301,16 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
         return m_Path.Count > 0 ? m_Path[m_Path.Count - 1] : transform.position;
     }
 
+    Room3LocalLight m_Lantern;
+
     void Apply()
     {
+        if (m_Lantern != null)
+        {
+            // Lit while the dark spirit is there (it gathers and burns away with its body); out once purified.
+            m_Lantern.transform.position = Center;
+            m_Lantern.Target = m_Mode == Mode.Tame || m_Mode == Mode.Dead ? 0f : m_Form * (1f - m_Burn);
+        }
         if (m_Body != null)
         {
             m_Body.SetFloat(s_Form, m_Form);
@@ -1070,7 +1320,31 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
         if (m_Eye != null)
         {
             float flare = (IsAttacking && m_Mode != Mode.Retreat ? 1.6f : 1f) * (1f - 0.5f * m_Fear);
-            if (eyeTexture != null)
+            if (m_Shaped)
+            {
+                // The eyeball in its socket: it fades in with the body, blazes when it strikes, and blinks (the ball
+                // squeezes shut top to bottom, as a lid would).
+                // A dark spirit's eyes are the same shapes, filled with one solid glow of its rim colour; purified,
+                // they open into the painted eye.
+                bool dark = m_Mode != Mode.Tame;
+                Color c;
+                if (dark)
+                {
+                    var rim = m_Body != null && m_Body.HasProperty(s_Rim) ? m_Body.GetColor(s_Rim) : eyeColor;
+                    float peak = Mathf.Max(rim.r, Mathf.Max(rim.g, rim.b), 0.01f);
+                    c = rim / peak * Mathf.Min(1.3f, flare); // the brightest channel at 1: brighter would clip the hue (violet to pink)
+                }
+                else
+                    c = Color.white * Mathf.Min(1.6f, 1.15f * flare);
+                c.a = Mathf.Clamp01(m_EyeLevel);
+                m_Eye.SetColor(s_Color, c);
+                m_Eye.SetFloat(s_Solid, dark ? 1f : 0f);
+                float open = Mathf.Max(0.08f, Blink());
+                m_EyeL.localScale = m_EyeR.localScale = new Vector3(1f, open, 1f);
+                EyeSway(m_EyeL, m_Parts.eyeL, -1f, open);
+                EyeSway(m_EyeR, m_Parts.eyeR, 1f, open);
+            }
+            else if (eyeTexture != null)
             {
                 // The painted eye has its own colours: only its brightness changes (it blazes when it strikes).
                 m_Eye.SetColor(s_Color, Color.white * (m_EyeLevel * 1.25f * flare));
@@ -1086,6 +1360,48 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
                 m_EyeL.localScale = m_EyeR.localScale = Vector3.one * size;
             }
         }
+    }
+
+    /// <summary>The dark form's outline colour: its own hue (or the material's), brought up to rimBrightness.</summary>
+    Color DarkRim()
+    {
+        var c = rimColor.a > 0f ? rimColor : bodyMaterial != null ? bodyMaterial.GetColor("_Rim") : eyeColor;
+        float peak = Mathf.Max(c.r, Mathf.Max(c.g, c.b), 0.01f);
+        var o = c * (Mathf.Max(peak, rimBrightness) / peak);
+        o.a = 1f;
+        return o;
+    }
+
+    static readonly int s_EyeCenter = Shader.PropertyToID("_EyeCenter"), s_EyeOut = Shader.PropertyToID("_EyeOut"),
+        s_Rim = Shader.PropertyToID("_Rim"), s_Solid = Shader.PropertyToID("_Solid"),
+        s_Wisp = Shader.PropertyToID("_Wisp"), s_Wobble = Shader.PropertyToID("_Wobble"), s_Open = Shader.PropertyToID("_Open");
+    MaterialPropertyBlock m_EyeBlock;
+
+    /// <summary>The shaped eye sways exactly as the body's shader moves the head at its socket.</summary>
+    void EyeSway(Transform eye, Vector3 socket, float side, float open)
+    {
+        if (m_EyeBlock == null)
+            m_EyeBlock = new MaterialPropertyBlock();
+        var r = eye.GetComponent<Renderer>();
+        r.GetPropertyBlock(m_EyeBlock);
+        m_EyeBlock.SetVector(s_EyeCenter, socket);
+        m_EyeBlock.SetVector(s_EyeOut, Quaternion.Euler(0f, side * eyeYaw, 0f) * Vector3.forward);
+        m_EyeBlock.SetFloat(s_Wisp, eyeWisp);
+        m_EyeBlock.SetFloat(s_Wobble, m_Body != null && m_Body.HasProperty(s_Wobble) ? m_Body.GetFloat(s_Wobble) : 0f);
+        m_EyeBlock.SetFloat(s_Open, open);
+        // A long body is bent along its spine: the eye goes through the same bend (else it sits askew of its socket).
+        bool bent = spine && m_SpineBlock != null;
+        m_EyeBlock.SetFloat(s_SpineOn, bent ? 1f : 0f);
+        if (bent)
+        {
+            m_EyeBlock.SetFloat(s_SpineStep, m_SpineStep);
+            m_EyeBlock.SetFloat(s_SpineScale, transform.localScale.x);
+            m_EyeBlock.SetFloat(s_HeadBow, headPitch + m_HeadDrop);
+            m_EyeBlock.SetVectorArray(s_SpinePos, m_SpinePos);
+            m_EyeBlock.SetVectorArray(s_SpineFwd, m_SpineFwd);
+            m_EyeBlock.SetVectorArray(s_SpineUp, m_SpineUp);
+        }
+        r.SetPropertyBlock(m_EyeBlock);
     }
 
     float m_NextBlink, m_BlinkTime = -1f;
@@ -1112,6 +1428,13 @@ public class ShadowSpirit : MonoBehaviour, IIncendioTarget, IIncendioHoming
     {
         if (m_EyeL == null || !m_EyeL.gameObject.activeInHierarchy || m_Mode == Mode.Dormant)
             return;
+        if (m_Shaped)
+        {
+            m_EyeL.localPosition = m_Parts.eyeL;
+            m_EyeR.localPosition = m_Parts.eyeR;
+            m_EyeL.localRotation = m_EyeR.localRotation = Quaternion.identity;
+            return;
+        }
         if (eyeTexture != null)
         {
             // Set into the head, looking out to each side and a little forward, a touch above the surface.

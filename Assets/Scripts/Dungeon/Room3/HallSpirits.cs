@@ -2,15 +2,16 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// The ambush in room 3's hall. When the player steps into the hall the three chandeliers catch a cold sea-green
-/// fire one after another (<see cref="HallChandelier"/>), then every orb on the shelves wakes with a faint glow
-/// (<see cref="HallOrbGlow"/>); a dark spot gathers in the heart of each chandelier and takes the shape of a dark
+/// The ambush in room 3's hall. When the player steps into the hall the three summoning circles under the vault light
+/// up one after another, each in its beast's colour (<see cref="HallChandelier"/>), then every orb on the shelves wakes with a faint glow
+/// (<see cref="HallOrbGlow"/>); a dark spot gathers under each circle and takes the shape of a dark
 /// spirit (<see cref="ShadowSpirit"/>). They lap the whole hall, each on its own lane, and attack in turn, one every
 /// <see cref="AttackInterval"/> seconds (all take the same time for a lap, so each comes once a lap): the crow and the
 /// owl with their claws, the dragon with green fire that keeps burning on the floor. The player has a health bar
 /// (<see cref="PlayerHealth"/>); at zero they faint, the fight starts over and they come to at the entrance.
 /// Lumos drives a spirit off for a moment; Incendio burns it, and where it burst a heap of ash settles on the floor
-/// (<see cref="SpiritAsh"/>) with words in it that only Lumos shows: the three lines that used to be Voldemort's notes.
+/// (<see cref="SpiritAsh"/>), smouldering in the spirit's colour: carried with Leviosa into the bowl of the pillar under
+/// its chandelier, it lets that bowl burn with the spirit's words (<see cref="Brazier"/>, <see cref="FlameWords"/>).
 /// Positions are local to the room (its parent), so it works wherever the dungeon is put.
 /// </summary>
 public class HallSpirits : MonoBehaviour
@@ -26,6 +27,10 @@ public class HallSpirits : MonoBehaviour
     [Header("The hall (local to the room)")]
     [Tooltip("The player is in the hall once the head is inside this box.")]
     [SerializeField] private Bounds hall = new Bounds(new Vector3(0f, 7.6f, 20.6f), new Vector3(13.6f, 15.2f, 38.8f));
+    [Tooltip("The ambush starts only once the head crosses this line along the hall (local z): the first pillar's.")]
+    [SerializeField] private float startLine = 7.3f;
+    [Tooltip("The first pillar (optional): its line is used instead of startLine.")]
+    [SerializeField] private Transform firstPillar;
     [Tooltip("Where the spirits may fly.")]
     [SerializeField] private Bounds fly = new Bounds(new Vector3(0f, 7.6f, 20f), new Vector3(12.4f, 12.8f, 38f));
     [Tooltip("The lanes: their middle along the hall (z) and half the length of their straights.")]
@@ -35,7 +40,7 @@ public class HallSpirits : MonoBehaviour
     [SerializeField] private float lapSeconds = 15f;
     [Tooltip("Where the ash may lie (x, z: half sizes around the hall's middle), so the words are never under a wall.")]
     [SerializeField] private Vector2 ashHalf = new Vector2(5.6f, 18f);
-    [SerializeField] private float ashGap = 2.4f;
+    [SerializeField] private float ashGap = 1.2f;
     [Tooltip("Where the player comes to after fainting (local), facing into the hall.")]
     [SerializeField] private Vector3 wakePoint = new Vector3(0f, 0f, -1.2f);
 
@@ -69,7 +74,7 @@ public class HallSpirits : MonoBehaviour
     [SerializeField] private string firstFire = "אש ירוקה! צריך לזוז ממנה!";
     [SerializeField] private string firstFled = "האור מבריח אותן, אבל רק לרגע.";
     [SerializeField] private string oneBurnt = "היא התפוררה לאפר!";
-    [SerializeField] private string allBurnt = "שלוש ערימות אפר... משהו חרוט בהן?";
+    [SerializeField] private string allBurnt = "שלוש ערימות אפר, ועדיין לוחשות בצבעי הרוחות... ומתחת לנברשות מחכות שלוש קערות ריקות.";
     [SerializeField] private string fainting = "אין לי יותר כוח...";
     [SerializeField] private string cameTo = "התעוררתי בכניסה... הרוחות חזרו לנברשות. הפעם אהיה מהיר יותר.";
     [SerializeField] private float thoughtSeconds = 4.5f;
@@ -90,6 +95,8 @@ public class HallSpirits : MonoBehaviour
     public event System.Action Cleared;
 
     Transform Room => transform.parent != null ? transform.parent : transform;
+
+    float StartLine => firstPillar != null ? Room.InverseTransformPoint(firstPillar.position).z : startLine;
 
     void Awake()
     {
@@ -125,7 +132,7 @@ public class HallSpirits : MonoBehaviour
             m_Fove = fove;
             FoveatedRendering.Strong = fove;
         }
-        if (!m_Started && inside)
+        if (!m_Started && inside && head.z >= StartLine - 0.4f)
         {
             m_Started = true;
             m_Sequence = StartCoroutine(Sequence());
@@ -300,7 +307,7 @@ public class HallSpirits : MonoBehaviour
                 c.Extinguish();
         foreach (var a in ashes)
             if (a != null)
-                a.gameObject.SetActive(false);
+                a.ResetAsh();
         if (orbGlow != null)
             orbGlow.Sleep();
         if (flash != null)

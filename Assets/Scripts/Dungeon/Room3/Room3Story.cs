@@ -2,8 +2,10 @@ using UnityEngine;
 
 /// <summary>
 /// The story and tasks of room 3 ("The Hall of Prophecy"), all event driven: the webs on the entrance (no longer
-/// used), the words in the spirits' ash (<see cref="HallSpirits"/>; read with Lumos), the screaming orbs, the braziers, the melting lock, the door and the book. One task only ("find how the door
-/// opens"): nothing in the task list gives the solution away. A note's words appear the moment it is read.
+/// used), the spirits' ash carried into the pillars' bowls (<see cref="SpiritAsh"/>), the pillars' fires with the
+/// spirits' words circling them (<see cref="Brazier"/>, <see cref="FlameWords"/>), the screaming orbs, the melting
+/// lock, the door and the book. One task only ("find how the door
+/// opens"): nothing in the task list gives the solution away.
 /// While the player is in the room a soft cool fill lights the aisle through <see cref="RoomLighting"/>; the braziers'
 /// fire is their own local light (<see cref="Room3LocalLight"/>). Texts are Hebrew (logical order; the HUD lays them
 /// out right to left).
@@ -11,7 +13,7 @@ using UnityEngine;
 public class Room3Story : MonoBehaviour
 {
     [SerializeField] private BurningWeb entranceWebs;
-    [SerializeField] private HiddenInscription[] notes;
+    [SerializeField] private SpiritAsh[] ashes;
     [SerializeField] private ProphecyOrb[] orbs;
     [SerializeField] private Brazier[] braziers;
     [SerializeField] private ProphecyDoorLock doorLock;
@@ -39,16 +41,12 @@ public class Room3Story : MonoBehaviour
     [Header("Thoughts (Hebrew)")]
     [SerializeField] private string seeWebs = "קורי עכביש עבים חוסמים את הדרך. אולי אש תעזור.";
     [SerializeField] private string enter = "כל כך הרבה כדורי זכוכית... והם לוחשים.";
-    [SerializeField] private string notesRead = "שלוש נבואות. אם אמצא אותן, אולי הדלת תיפתח.";
-    // The brackets are typed mirrored, ")לומוס(", on purpose: the HUD's right-to-left layout reverses the characters
-    // but not the brackets' shapes, so this is what shows as (לומוס) on screen.
-    [SerializeField] private string seeNotes = "משהו חרוט באפר, אבל אי אפשר לקרוא... אולי אור השרביט )לומוס( יחשוף אותו.";
-    [Tooltip("Voldemort's notes, in the order of the notes array: shown at once (urgent) when that note is read.")]
-    [TextArea(2, 4)]
-    [SerializeField] private string[] noteLines = new string[0];
-    [SerializeField] private float noteSeconds = 9f;
-    [Tooltip("Head this close (m) to the notes, none read yet: the hint above, once.")]
-    [SerializeField] private float notesHintDistance = 2.3f;
+    [Tooltip("Incendio on an empty bowl.")]
+    [SerializeField] private string emptyBowl = "הקערה ריקה... לאש אין במה להיאחז.";
+    [Tooltip("Ash brought to another spirit's pillar.")]
+    [SerializeField] private string wrongBowl = "האפר נרתע מהקערה הזאת. היא לא שלו.";
+    [SerializeField] private string firstLit = "האש בוערת בצבע של הרוח... ומילים של אש מסתובבות סביבה!";
+    [SerializeField] private string allLit = "שלוש להבות, שלוש רוחות טהורות... כל אחת מחכה שאעלה עליה.";
     [Tooltip("A wrong set of three (they all scream and the fires die); it never says which orb was wrong.")]
     [SerializeField] private string wrongSet = "שלושתם צרחו יחד, והאש כבתה... לפחות אחת מהנבואות שבחרתי שגויה.";
     [SerializeField] private string wrongSetAgain = "שוב צרחות. כדאי לקרוא שוב את הפתקים ולהקשיב היטב לכל נבואה.";
@@ -57,18 +55,24 @@ public class Room3Story : MonoBehaviour
 
     const string WebsId = "r3_webs", DoorId = "r3_door";
 
-    bool m_SawWebs, m_Entered, m_NotesDone, m_LightOn, m_SawNotes;
-    int m_NotesRead;
-    bool[] m_NoteShown;
+    bool m_SawWebs, m_Entered, m_FirstLit, m_AllLit, m_LightOn;
+    float m_EmptyAt = -100f, m_WrongAt = -100f;
 
     void OnEnable()
     {
         if (entranceWebs != null)
             entranceWebs.Burned += OnWebsBurned;
-        if (notes != null)
-            foreach (var n in notes)
-                if (n != null)
-                    n.Read += OnNoteRead;
+        if (braziers != null)
+            foreach (var b in braziers)
+                if (b != null)
+                {
+                    b.LitChanged += OnLitChanged;
+                    b.FoundEmpty += OnFoundEmpty;
+                }
+        if (ashes != null)
+            foreach (var a in ashes)
+                if (a != null)
+                    a.Refused += OnAshRefused;
         if (doorLock != null)
         {
             doorLock.Solved += OnSolved;
@@ -82,10 +86,17 @@ public class Room3Story : MonoBehaviour
     {
         if (entranceWebs != null)
             entranceWebs.Burned -= OnWebsBurned;
-        if (notes != null)
-            foreach (var n in notes)
-                if (n != null)
-                    n.Read -= OnNoteRead;
+        if (braziers != null)
+            foreach (var b in braziers)
+                if (b != null)
+                {
+                    b.LitChanged -= OnLitChanged;
+                    b.FoundEmpty -= OnFoundEmpty;
+                }
+        if (ashes != null)
+            foreach (var a in ashes)
+                if (a != null)
+                    a.Refused -= OnAshRefused;
         if (doorLock != null)
         {
             doorLock.Solved -= OnSolved;
@@ -138,42 +149,7 @@ public class Room3Story : MonoBehaviour
             Thought(enter);
             Task(DoorId, doorTask);
         }
-        if (m_Entered && !m_SawNotes && m_NotesRead == 0 && NearestNote(head) < notesHintDistance)
-        {
-            m_SawNotes = true;
-            Thought(seeNotes, 7f);
-        }
-        ShowReadNotes();
         UpdateFireLight(inside);
-    }
-
-    /// <summary>How far the head is from the nearest writing that is there to be seen (the ash appears in the fight).</summary>
-    float NearestNote(Vector3 head)
-    {
-        float best = float.MaxValue;
-        if (notes != null)
-            foreach (var note in notes)
-                if (note != null && note.isActiveAndEnabled)
-                    best = Mathf.Min(best, Vector3.Distance(head, note.transform.position));
-        return best;
-    }
-
-    /// <summary>A note's words, at once (urgent: never queued behind another message), the moment it is read.</summary>
-    void ShowReadNotes()
-    {
-        if (notes == null)
-            return;
-        if (m_NoteShown == null || m_NoteShown.Length != notes.Length)
-            m_NoteShown = new bool[notes.Length];
-        for (int i = 0; i < notes.Length; i++)
-        {
-            if (m_NoteShown[i] || notes[i] == null || !notes[i].IsRead)
-                continue;
-            m_NoteShown[i] = true;
-            // The words show on the parchment itself: no copy of them in the HUD.
-            if (Hud != null)
-                Hud.DismissMessage(seeNotes);
-        }
     }
 
     /// <summary>The room's one shader line light (RoomLighting): a faint cool fill along the aisle while inside. The
@@ -198,13 +174,39 @@ public class Room3Story : MonoBehaviour
         Complete(WebsId);
     }
 
-    void OnNoteRead()
+    void OnLitChanged(Brazier b)
     {
-        m_NotesRead++;
-        if (m_NotesDone || notes == null || m_NotesRead < notes.Length)
+        if (!b.IsLit)
             return;
-        m_NotesDone = true;
-        Thought(notesRead);
+        if (!m_FirstLit)
+        {
+            m_FirstLit = true;
+            Thought(firstLit, 6f);
+            return;
+        }
+        if (m_AllLit || braziers == null)
+            return;
+        foreach (var other in braziers)
+            if (other != null && !other.IsLit)
+                return;
+        m_AllLit = true;
+        Thought(allLit, 7f);
+    }
+
+    void OnFoundEmpty(Brazier b)
+    {
+        if (Time.time - m_EmptyAt < 20f)
+            return;
+        m_EmptyAt = Time.time;
+        Thought(emptyBowl);
+    }
+
+    void OnAshRefused(SpiritAsh a, Brazier b)
+    {
+        if (Time.time - m_WrongAt < 10f)
+            return;
+        m_WrongAt = Time.time;
+        Thought(wrongBowl);
     }
 
     void OnWrongSet()

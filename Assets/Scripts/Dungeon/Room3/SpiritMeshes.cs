@@ -136,6 +136,41 @@ public static class SpiritMeshes
 
         /// <summary>A bat's wing between finger bones, all starting at <paramref name="root"/>: the skin between two
         /// fingers sags inward at its edge, and it is torn here and there.</summary>
+        /// <summary>
+        /// One flight feather: a shaft down the middle with the vanes either side (the leading one narrower, by asym),
+        /// a rounded tip, narrowed toward the end by taper (the raven's fingered primaries), bent down by curl.
+        /// </summary>
+        public void Feather(Vector3 root, Vector3 dir, Vector3 normal, float length, float width, float wispRoot, float wispTip,
+                            float curl = 0.06f, float taper = 0f, float asym = 0.12f)
+        {
+            dir = dir.normalized;
+            var side = Vector3.Cross(normal, dir).normalized;
+            normal = Vector3.Cross(dir, side);
+            const int Rows = 8;
+            int start = m_V.Count;
+            float bend = Rand(-0.04f, 0.04f);
+            for (int i = 0; i <= Rows; i++)
+            {
+                float k = (float)i / Rows;
+                float w = width * Mathf.Sin(Mathf.Min(k * 1.7f + 0.12f, 1f) * Mathf.PI * 0.5f);
+                w *= 1f - taper * Mathf.SmoothStep(0f, 1f, (k - 0.45f) / 0.55f);
+                if (k > 0.8f) w *= Mathf.Sqrt(Mathf.Max(1f - Mathf.Pow((k - 0.8f) / 0.2f, 2f), 0f));
+                var c = root + dir * (length * k) - normal * (curl * length * k * k) + side * (bend * length * k * k);
+                float wisp = Mathf.Lerp(wispRoot, wispTip, k * k);
+                float ridge = width * 0.06f * (1f - k);
+                Add(c - side * (w * (0.5f - asym)) - normal * (w * 0.04f), wisp);
+                Add(c + normal * ridge, wisp);
+                Add(c + side * (w * (0.5f + asym)) - normal * (w * 0.04f), wisp);
+            }
+            for (int i = 0; i < Rows; i++)
+                for (int j = 0; j < 2; j++)
+                {
+                    int a = start + i * 3 + j;
+                    Tri(a, a + 3, a + 1);
+                    Tri(a + 1, a + 3, a + 4);
+                }
+        }
+
         public void Membrane(Vector3 root, Vector3[] tips, float wispRoot, float wispEdge)
         {
             const int Rows = 5;
@@ -209,6 +244,58 @@ public static class SpiritMeshes
 
     // ---------------------------------------------------------------- Raven
 
+    /// <summary>
+    /// The model raven's wing root: a sleeve around the arm (side s = -1 / 1), as wide as the shoulder at its base,
+    /// narrowing along a concave curve down to the arm, so the shoulder flows into the wing. It hangs on the wing.
+    /// </summary>
+    public static Mesh RavenWingRoot(float s, float baseHalfHeight = 0.125f, float baseHalfLength = 0.095f, float reach = 0.075f)
+    {
+        var elbow = new Vector3(0.95f * s, 0.06f, -0.08f);
+        var fwd = elbow.normalized;
+        var up = Vector3.up;
+        var back = Vector3.Cross(fwd, up).normalized;
+        up = Vector3.Cross(back, fwd).normalized;
+        const int rings = 16, sides = 16;
+        var v = new List<Vector3>();
+        var c = new List<Color>();
+        var t = new List<int>();
+        for (int i = 0; i < rings; i++)
+        {
+            float u = Mathf.Lerp(-0.05f, 0.36f, i / (rings - 1f));
+            // Its end sinks into the arm (which is a little bent and uneven), so no rim shows.
+            float arm = Mathf.Lerp(0.08f, 0.05f, Mathf.Max(u, 0f) / 0.95f) * Mathf.Lerp(0.97f, 0.6f, Mathf.SmoothStep(0f, 1f, (u - 0.22f) / 0.14f));
+            float k = Mathf.Exp(-Mathf.Max(u - 0.03f, 0f) / reach);
+            float rz = arm + (baseHalfLength - arm) * k;
+            for (int j = 0; j < sides; j++)
+            {
+                float a = 2f * Mathf.PI * j / sides;
+                // Narrow underneath: when the wing rises, its underside swings out of the body's flank.
+                float under = Mathf.SmoothStep(0f, 1f, 0.5f - 0.5f * Mathf.Sin(a));
+                float ry = arm + (Mathf.Lerp(baseHalfHeight, 0.095f, under) - arm) * k;
+                float rzj = Mathf.Lerp(rz, arm + (rz - arm) * 0.35f, under);
+                v.Add(fwd * u + up * (Mathf.Sin(a) * ry) + back * (Mathf.Cos(a) * rzj));
+                c.Add(new Color(0f, 0f, 0f, Mathf.Lerp(0.15f, 0.1f, i / (rings - 1f))));
+            }
+        }
+        // Wind the quads so they face out from the arm.
+        var n0 = Vector3.Cross(v[sides] - v[0], v[1] - v[0]);
+        bool flip = Vector3.Dot(n0, v[0] - fwd * Vector3.Dot(v[0], fwd)) < 0f;
+        for (int i = 0; i < rings - 1; i++)
+            for (int j = 0; j < sides; j++)
+            {
+                int a = i * sides + j, b = i * sides + (j + 1) % sides, d = a + sides, e = b + sides;
+                if (!flip) { t.Add(a); t.Add(d); t.Add(b); t.Add(b); t.Add(d); t.Add(e); }
+                else { t.Add(a); t.Add(b); t.Add(d); t.Add(b); t.Add(e); t.Add(d); }
+            }
+        var mesh = new Mesh { name = "Raven_WingRoot" };
+        mesh.SetVertices(v);
+        mesh.SetColors(c);
+        mesh.SetTriangles(t, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
     public static Parts Raven()
     {
         var p = new Parts();
@@ -245,28 +332,95 @@ public static class SpiritMeshes
         }
         p.body = k.Build("Raven_Body");
 
-        // Wings: an inner part along the arm (secondaries) and an outer part (long primaries), each flaps on its own.
+        // Wings, layered like a raven's: on the arm the secondaries (the trailing edge), the tertials by the body and
+        // two rows of coverts over the bone; on the hand the long primaries, the outer ones fingered, their coverts
+        // and the small alula. Each part flaps on its own.
         for (int s = -1; s <= 1; s += 2)
         {
             var inner = new Kit(200 + s);
             var elbow = new Vector3(0.95f * s, 0.06f, -0.08f);
             inner.Tube(Vector3.zero, elbow, 0.08f, 0.05f, 0.1f, 0.2f);
-            for (int i = 0; i < 6; i++)
+            var up = Vector3.up;
+            for (int i = 0; i < 12; i++)
             {
-                float k01 = i / 5f;
-                var root = Vector3.Lerp(new Vector3(0.05f * s, 0f, 0f), elbow, k01);
-                inner.Blade(root, new Vector3(0.12f * s * k01, -0.02f, -1f), Vector3.up, 0.62f + 0.22f * Mathf.Sin(k01 * 3f), 0.2f, 0.1f, 0.85f, 0.05f);
+                float k01 = i / 11f;
+                var root = Vector3.Lerp(new Vector3(0.06f * s, -0.01f, 0f), elbow, k01) + up * (-0.004f * i);
+                var dir = new Vector3(0.14f * s * k01, -0.03f, -1f);
+                float len = 0.66f + 0.07f * Mathf.Sin(k01 * Mathf.PI) + ((i * 7) % 3 - 1) * 0.015f;
+                inner.Feather(root, dir, up, len, 0.17f, 0.12f, 0.55f, 0.05f, 0f, 0.14f * s);
             }
+            for (int i = 0; i < 3; i++)
+            {
+                var root = new Vector3((0.02f + 0.05f * i) * s, 0.01f + 0.01f * i, -0.02f);
+                inner.Feather(root, new Vector3(-0.08f * s + 0.04f * s * i, 0.02f, -1f), up, 0.62f - 0.05f * i, 0.17f, 0.12f, 0.5f, 0.04f, 0f, 0.1f * s);
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                float k01 = i / 11f;
+                var root = Vector3.Lerp(new Vector3(0.05f * s, 0.03f, 0.04f), elbow + new Vector3(0f, 0.03f, 0.04f), k01) + up * (0.025f + 0.003f * i);
+                inner.Feather(root, new Vector3(0.12f * s * k01, -0.06f, -1f), up, 0.34f + 0.03f * Mathf.Sin(k01 * Mathf.PI), 0.13f, 0.12f, 0.35f, 0.08f, 0f, 0.1f * s);
+            }
+            for (int i = 0; i < 11; i++)
+            {
+                float k01 = i / 10f;
+                var root = Vector3.Lerp(new Vector3(0.05f * s, 0.06f, 0.07f), elbow + new Vector3(0f, 0.05f, 0.06f), k01) + up * (0.01f + 0.002f * i);
+                inner.Feather(root, new Vector3(0.1f * s * k01, -0.12f, -1f), up, 0.18f, 0.1f, 0.12f, 0.3f, 0.1f, 0f, 0.08f * s);
+            }
+            // Underwing coverts: hide the roots of the flight feathers from below.
+            for (int i = 0; i < 13; i++)
+            {
+                float k01 = i / 12f;
+                float r = Mathf.Lerp(0.08f, 0.05f, k01);
+                var root = Vector3.Lerp(new Vector3(0.05f * s, 0f, 0f), elbow, k01) + new Vector3(0f, -r * 0.8f, r * 0.3f);
+                inner.Feather(root, new Vector3(0.1f * s * k01, -0.04f, -1f), up, 0.3f + 0.03f * ((i * 5) % 3), 0.14f, 0.12f, 0.3f, -0.06f, 0f, 0.08f * s);
+            }
+            // Small marginal coverts wrapping the leading edge, so no bare bone shows in front.
+            for (int i = 0; i < 16; i++)
+            {
+                float k01 = i / 15f;
+                float r = Mathf.Lerp(0.08f, 0.05f, k01);
+                var root = Vector3.Lerp(new Vector3(0.04f * s, 0f, 0f), elbow, k01) + new Vector3(0f, r * 0.85f, r * 0.75f);
+                inner.Feather(root, new Vector3(0.06f * s * k01, -0.12f, -1f), up, 0.15f + 0.02f * ((i * 5) % 3), 0.11f, 0.12f, 0.25f, 0.25f, 0f, 0.06f * s);
+            }
+
             var outer = new Kit(300 + s);
             var tip = new Vector3(0.85f * s, -0.02f, -0.12f);
             outer.Tube(Vector3.zero, tip, 0.05f, 0.02f, 0.2f, 0.4f);
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 10; i++)
             {
-                float k01 = i / 6f;
-                var root = Vector3.Lerp(Vector3.zero, tip, k01);
-                var dir = Vector3.Slerp(new Vector3(0.25f * s, 0f, -1f), new Vector3(1f * s, 0f, -0.12f), k01);
-                outer.Blade(root, dir, Vector3.up, 0.8f + 0.35f * k01 + (i % 2) * 0.1f, 0.16f, 0.15f, 1f, -0.06f);
+                float k01 = i / 9f;
+                var root = Vector3.Lerp(new Vector3(0.02f * s, 0f, 0f), tip, k01) + up * (-0.005f * i);
+                var dir = Vector3.Slerp(new Vector3(0.2f * s, 0f, -1f), new Vector3(1f * s, 0f, -0.1f), Mathf.Pow(k01, 1.2f));
+                // The raven's longest primaries are the outer middle ones; the very last is shorter.
+                float len = 0.78f + 0.5f * Mathf.Sin(Mathf.Min(k01 * 1.15f, 1f) * Mathf.PI * 0.5f) - (i == 9 ? 0.16f : 0f);
+                float fingered = Mathf.SmoothStep(0f, 1f, (k01 - 0.35f) / 0.45f);
+                outer.Feather(root, dir, up, len, Mathf.Lerp(0.17f, 0.14f, k01), 0.15f, 0.6f, Mathf.Lerp(0.05f, 0.09f, k01), 0.55f * fingered, 0.2f * s);
             }
+            for (int i = 0; i < 9; i++)
+            {
+                float k01 = i / 8f;
+                var root = Vector3.Lerp(new Vector3(0.02f * s, 0.03f, 0.04f), tip + new Vector3(0f, 0.025f, 0.03f), k01 * 0.85f) + up * (0.02f + 0.002f * i);
+                var dir = Vector3.Slerp(new Vector3(0.25f * s, -0.05f, -1f), new Vector3(1f * s, -0.05f, -0.15f), k01);
+                outer.Feather(root, dir, up, 0.3f + 0.06f * k01, 0.12f, 0.12f, 0.35f, 0.08f, 0f, 0.1f * s);
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                float k01 = i / 11f;
+                float r = Mathf.Lerp(0.05f, 0.02f, k01);
+                var root = Vector3.Lerp(Vector3.zero, tip, k01 * 0.9f) + new Vector3(0f, r * 0.85f, r * 0.8f);
+                var dir = Vector3.Slerp(new Vector3(0.2f * s, -0.1f, -1f), new Vector3(1f * s, -0.1f, -0.25f), k01 * 0.8f);
+                outer.Feather(root, dir, up, 0.13f, 0.08f, 0.12f, 0.25f, 0.22f, 0f, 0.06f * s);
+            }
+            for (int i = 0; i < 9; i++)
+            {
+                float k01 = i / 8f;
+                float r = Mathf.Lerp(0.05f, 0.02f, k01);
+                var root = Vector3.Lerp(Vector3.zero, tip, k01 * 0.85f) + new Vector3(0f, -r * 0.8f, r * 0.3f);
+                var dir = Vector3.Slerp(new Vector3(0.25f * s, -0.03f, -1f), new Vector3(1f * s, -0.03f, -0.15f), k01);
+                outer.Feather(root, dir, up, 0.28f + 0.05f * k01, 0.12f, 0.12f, 0.3f, -0.05f, 0f, 0.08f * s);
+            }
+            for (int i = 0; i < 3; i++)
+                outer.Feather(new Vector3(0.03f * s, 0.04f + 0.01f * i, 0.04f), new Vector3((0.6f + 0.2f * i) * s, 0.05f, 0.5f - 0.15f * i), up, 0.16f + 0.03f * i, 0.07f, 0.12f, 0.35f, 0.06f, 0f, 0.1f * s);
             if (s < 0)
             {
                 p.wingL = inner.Build("Raven_WingL");

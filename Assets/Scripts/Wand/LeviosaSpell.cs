@@ -107,6 +107,15 @@ public class LeviosaSpell : Spell
         StartHum(item.transform);
     }
 
+    /// <summary>Lifts this object at once, without aiming (a script hands it to the wand: the ride's orb picker).</summary>
+    public void Grab(Levitatable item)
+    {
+        if (item == null || item == m_Carried)
+            return;
+        Release();
+        Lift(item);
+    }
+
     public void Release()
     {
         if (m_Carried == null)

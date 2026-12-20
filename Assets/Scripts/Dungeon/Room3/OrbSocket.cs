@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// A claw on a <see cref="Brazier"/> that holds one prophecy orb. Any prophecy orb is accepted silently - right or
+/// An iron holder bolted to the side of a <see cref="Brazier"/>'s pillar that holds one prophecy orb. Any prophecy orb is accepted silently - right or
 /// wrong, nothing tells them apart here (no scream, no different chime, the same beam): the door lock judges the
 /// three orbs only when all three of its beams arrive (see <see cref="ProphecyDoorLock"/>), so the puzzle cannot be
 /// brute-forced one orb at a time. When the brazier burns and an orb sits here, a straight beam goes from the fire
@@ -37,10 +37,22 @@ public class OrbSocket : MonoBehaviour
     public bool AimsAtLock => aimsAtLock;
     public Brazier Brazier => brazier;
     public bool IsBeamOn { get; private set; }
+    /// <summary>
+    /// Set by a spirit's pillar (<see cref="SpiritRide"/>): an orb taken in shines only once the spirit has flowed into
+    /// it as fire (<see cref="Kindle"/>).
+    /// </summary>
+    public bool NeedsKindle { get; set; }
+    public bool IsKindled { get; private set; }
     public bool IsBeamOnLock => IsBeamOn && aimsAtLock && (requiredOrb == null || requiredOrb == Occupant);
     public Vector3 BeamEnd { get; private set; }
 
     public event System.Action<OrbSocket> BeamChanged;
+    /// <summary>Optional judge (a spirit's pillar): an orb it refuses is held in the flame but never taken in.</summary>
+    public System.Func<ProphecyOrb, bool> Admits;
+    /// <summary>An orb was released here and refused by <see cref="Admits"/>.</summary>
+    public event System.Action<OrbSocket, ProphecyOrb> Refused;
+    /// <summary>An orb was taken in.</summary>
+    public event System.Action<OrbSocket, ProphecyOrb> Accepted;
 
     void Awake()
     {
@@ -54,7 +66,7 @@ public class OrbSocket : MonoBehaviour
         if (beam != null)
         {
             beam.useWorldSpace = true;
-            beam.positionCount = 3;
+            beam.positionCount = 2;
             beam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             beam.receiveShadows = false;
             beam.startColor = beamColor;
@@ -73,12 +85,19 @@ public class OrbSocket : MonoBehaviour
     {
         if (orb == null || (Occupant != null && Occupant != orb))
             return;
+        if (Admits != null && !Admits(orb))
+        {
+            orb.PlaceAt(Position);
+            Refused?.Invoke(this, orb);
+            return;
+        }
         Occupant = orb;
         orb.PlaceAt(Position);
         orb.SetSocket(this);
         // The same chime everywhere: only the beam (fire lit) tells whether this claw aims at the lock.
         m_Audio.PlayOneShot(DungeonSounds.CrystalChime(1), 0.5f);
         Refresh();
+        Accepted?.Invoke(this, orb);
     }
 
     /// <summary>The orb was lifted away (or sent home).</summary>
@@ -89,6 +108,7 @@ public class OrbSocket : MonoBehaviour
         if (orb != null)
             orb.Shining = false;
         Occupant = null;
+        IsKindled = false;
         Refresh();
     }
 
@@ -97,7 +117,16 @@ public class OrbSocket : MonoBehaviour
     /// AND a prophecy orb sits in it (right or wrong: the beam gives nothing away). Empty, or the fire out
     /// (Aguamenti), or the orb lifted away: off at once.
     /// </summary>
-    bool ShouldShine => brazier != null && brazier.IsLit && Occupant != null;
+    bool ShouldShine => brazier != null && brazier.IsLit && Occupant != null && (!NeedsKindle || IsKindled);
+
+    /// <summary>The spirit has flowed into the orb as fire: it lights up and sends its beam.</summary>
+    public void Kindle()
+    {
+        if (Occupant == null)
+            return;
+        IsKindled = true;
+        Refresh();
+    }
 
     void Start() => Refresh(); // every socket starts empty and dark
 
@@ -112,13 +141,12 @@ public class OrbSocket : MonoBehaviour
         {
             if (on)
             {
-                var from = brazier.FirePosition;
-                var through = Occupant.transform.position;
-                BeamEnd = FindEnd(through);
-                beam.positionCount = 3;
+                // Out of the burning orb in its holder, on to the lock.
+                var from = Occupant.transform.position;
+                BeamEnd = FindEnd(from);
+                beam.positionCount = 2;
                 beam.SetPosition(0, from);
-                beam.SetPosition(1, through);
-                beam.SetPosition(2, BeamEnd);
+                beam.SetPosition(1, BeamEnd);
             }
             beam.enabled = on;
         }

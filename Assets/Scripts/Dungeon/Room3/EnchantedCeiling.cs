@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>
 /// Room 3's hall, once the last dark spirit has burnt (<see cref="HallSpirits.Cleared"/>): the stone vault melts away
 /// from the middle outwards and the night sky opens over the hall (EscapeRoom/EnchantedSky on a surface just under the
-/// vault; the ribs and chandeliers stay, dark against it). Hidden until <see cref="Reveal"/>.
+/// vault; the summoning circles fade into it). Hidden until <see cref="Reveal"/>.
 /// </summary>
 public class EnchantedCeiling : MonoBehaviour
 {
@@ -15,6 +15,10 @@ public class EnchantedCeiling : MonoBehaviour
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip revealClip;
     [SerializeField] private string thought = "התקרה נעלמה... השמיים נפתחו מעליי!";
+    [Tooltip("The sky lights the whole hall as it opens (Room3Atmosphere.SkyOpen).")]
+    [SerializeField] private Room3Atmosphere atmosphere;
+    [Tooltip("The summoning circles under the vault: the sky swallows them as it opens.")]
+    [SerializeField] private HallChandelier[] circles;
 
     static readonly int s_Reveal = Shader.PropertyToID("_Reveal");
     static readonly int s_Center = Shader.PropertyToID("_Center");
@@ -63,5 +67,17 @@ public class EnchantedCeiling : MonoBehaviour
         m_Reveal = Mathf.Min(1f, m_Reveal + Time.deltaTime / Mathf.Max(0.1f, revealSeconds));
         float k = m_Reveal * m_Reveal * (3f - 2f * m_Reveal);
         m_Sky.SetFloat(s_Reveal, k);
+        // The hall brightens with the sky it sees: the sky opens from the middle outwards, little at first and most of
+        // it late (a patch by a third of the way, all of it near the end), and the eye reads a dim light growing much
+        // faster than it does - so the light follows the opened sky, eased in.
+        if (atmosphere != null)
+        {
+            float seen = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.95f, m_Reveal));
+            atmosphere.SkyOpen = m_Reveal >= 1f ? 1f : Mathf.Pow(seen, 1.4f);
+        }
+        if (circles != null)
+            foreach (var c in circles)
+                if (c != null)
+                    c.SetSky(k);
     }
 }

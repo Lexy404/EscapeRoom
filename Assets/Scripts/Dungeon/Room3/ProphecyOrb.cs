@@ -69,6 +69,19 @@ public class ProphecyOrb : MonoBehaviour, IIncendioTarget, IAguamentiTarget
     public bool Shining { get; set; }
     /// <summary>Set by the director: 0 = the head is beyond the proximity radius (no glow), 1 = right next to it.</summary>
     public float Proximity { get; set; }
+    /// <summary>0..1: the inner mist dims away (its vision is being looked into, see VisionOrb).</summary>
+    public float Veil { get; set; }
+    /// <summary>Extra inner light (a purified spirit's colour: its three orbs glow with it).</summary>
+    public Color Tint { get; set; }
+    /// <summary>Moved by a script (the ride's orb picker), not by physics or Leviosa.</summary>
+    public bool IsGuided { get; private set; }
+    /// <summary>Shattered: gone for good.</summary>
+    public bool IsBroken { get; private set; }
+    public Vector3 Home => HomePosition;
+    /// <summary>Reached only on a spirit's back: Leviosa can't pull it off its shelf (see SpiritRide).</summary>
+    public bool RideOnly { get; set; }
+    /// <summary>Released this close (m) to a free socket: it snaps in.</summary>
+    public float SnapRadius { get => snapRadius; set => snapRadius = value; }
     /// <summary>Screaming or dark after a scream.</summary>
     public bool Silenced => m_Angry > 0f || m_Dark > 0f;
 
@@ -147,6 +160,16 @@ public class ProphecyOrb : MonoBehaviour, IIncendioTarget, IAguamentiTarget
         if (m_State != State.Carried)
             return;
         var center = m_Lev.Bounds.center;
+        if (m_Forced != null)
+        {
+            var forced = m_Forced;
+            m_Forced = null;
+            if (forced.IsFree)
+            {
+                forced.Accept(this);
+                return;
+            }
+        }
         OrbSocket best = null;
         float bestDistance = snapRadius;
         foreach (var socket in OrbSocket.All)
@@ -224,6 +247,91 @@ public class ProphecyOrb : MonoBehaviour, IIncendioTarget, IAguamentiTarget
         m_Routine = StartCoroutine(ReturnRoutine(scream));
     }
 
+    /// <summary>A script moves it from now on (set transform.position): no physics, no Leviosa.</summary>
+    public void BeginGuide()
+    {
+        StopRoutine();
+        if (Socket != null)
+        {
+            var socket = Socket;
+            Socket = null;
+            socket.Release(this);
+        }
+        Shining = false;
+        IsGuided = true;
+        m_State = State.Carried;
+        m_Lev.CanLift = false;
+        Rest();
+        m_Body.isKinematic = true;
+    }
+
+    /// <summary>The script lets go: it rests where it is (or in a socket, which then calls PlaceAt).</summary>
+    public void EndGuide()
+    {
+        IsGuided = false;
+        m_Body.isKinematic = false;
+        m_Body.position = transform.position;
+        Rest();
+        m_State = State.Home;
+    }
+
+    /// <summary>Not the orb the riddle meant: it cracks in the fire and bursts into glass and mist, gone for good.</summary>
+    public void Shatter(Color color)
+    {
+        StopRoutine();
+        if (Socket != null)
+        {
+            var socket = Socket;
+            Socket = null;
+            socket.Release(this);
+        }
+        IsBroken = true;
+        IsGuided = false;
+        m_Lev.CanLift = false;
+        m_Voice.pitch = Random.Range(0.9f, 1.05f);
+        m_Voice.PlayOneShot(ProphecySounds.Shatter(), 1f);
+        m_Voice.PlayOneShot(screamClip != null ? screamClip : ProphecySounds.Scream(), 0.5f);
+        if (Wand.Instance != null)
+            Wand.Instance.Haptic(0.5f, 0.2f);
+        Shards(color);
+        foreach (var r in GetComponentsInChildren<Renderer>())
+            r.enabled = false;
+        foreach (var c in GetComponentsInChildren<Collider>())
+            c.enabled = false;
+        m_Body.isKinematic = true;
+    }
+
+    void Shards(Color color)
+    {
+        var go = new GameObject("Shards");
+        go.transform.position = transform.position;
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.duration = 1f;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.4f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.015f, 0.05f);
+        main.gravityModifier = 0.9f;
+        main.startColor = new ParticleSystem.MinMaxGradient(Color.Lerp(color, Color.white, 0.6f), color);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.stopAction = ParticleSystemStopAction.Destroy;
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.06f;
+        var r = go.GetComponent<ParticleSystemRenderer>();
+        var shell = transform.Find("Core");
+        var src = shell != null ? shell.GetComponent<Renderer>() : null;
+        if (src != null)
+            r.sharedMaterial = src.sharedMaterial;
+        r.renderMode = ParticleSystemRenderMode.Billboard;
+        ps.Emit(60);
+    }
+
     /// <summary>The puzzle is solved: it stays where it is for good.</summary>
     public void Lock()
     {
@@ -257,12 +365,14 @@ public class ProphecyOrb : MonoBehaviour, IIncendioTarget, IAguamentiTarget
             m_Dark = 0f;
         }
         m_State = State.Home;
-        m_Lev.CanLift = !Locked;
+        m_Lev.CanLift = !Locked && !RideOnly;
         m_Routine = null;
     }
 
     void GoHome()
     {
+        if (RideOnly)
+            m_Lev.CanLift = false;
         m_Lev.ReturnHome();
         Rest();
         m_State = State.Home;
@@ -300,10 +410,58 @@ public class ProphecyOrb : MonoBehaviour, IIncendioTarget, IAguamentiTarget
             Socket.Brazier.OnAguamenti(point, direction);
     }
 
+    // ---------------------------------------------------------------- the holders' pull
+
+    /// <summary>Within this distance of a free holder a ridden orb lets go of the wand by itself and seats (m).</summary>
+    public float MagnetRadius { get; set; }
+
+    OrbSocket m_Forced;
+    float m_NextLog;
+
+    void Magnet()
+    {
+        if (MagnetRadius <= 0f || m_State != State.Carried || m_Lev == null)
+            return;
+        var center = m_Lev.Bounds.center;
+        OrbSocket pick = null;
+        float bestSocket = float.MaxValue, bestFire = float.MaxValue;
+        foreach (var socket in OrbSocket.All)
+        {
+            if (!socket.IsFree)
+                continue;
+            float d = Vector3.Distance(socket.Position, center);
+            float f = socket.Brazier != null ? Vector3.Distance(socket.Brazier.FirePosition, center) : float.MaxValue;
+            bestSocket = Mathf.Min(bestSocket, d);
+            bestFire = Mathf.Min(bestFire, f);
+            // Its own pillar takes the right orb by itself: in the flame on top, or anywhere near the holder.
+            bool mine = socket.Admits != null && socket.Admits(this);
+            if (mine ? (d < 0.75f || f < 0.8f) : d < MagnetRadius)
+            {
+                pick = socket;
+                break;
+            }
+        }
+        if (Time.time >= m_NextLog)
+        {
+            m_NextLog = Time.time + 1f;
+            Debug.Log("[Orb] " + name + " carried at " + center + " nearest holder " + bestSocket.ToString("F2") + " m, nearest flame " + bestFire.ToString("F2") + " m");
+        }
+        if (pick == null)
+            return;
+        Debug.Log("[Orb] " + name + " seats itself in " + pick.name);
+        m_Forced = pick;
+        var leviosa = Wand.Instance != null ? Wand.Instance.FindSpell<LeviosaSpell>() : null;
+        if (leviosa != null && leviosa.Carried == m_Lev)
+            leviosa.Release(); // OnReleased puts it into m_Forced
+        if (m_State == State.Carried) // nothing released it: do it here
+            OnReleased(m_Lev);
+    }
+
     // ---------------------------------------------------------------- look
 
     void Update()
     {
+        Magnet();
         if (m_Core == null)
             return;
         float t = Time.time + m_Phase;
@@ -312,13 +470,13 @@ public class ProphecyOrb : MonoBehaviour, IIncendioTarget, IAguamentiTarget
         // A slow drifting inner mist.
         float mist = 0.85f + 0.1f * Mathf.Sin(t * 0.9f) + 0.05f * Mathf.Sin(t * 2.3f + 1.7f);
         float near = Proximity * Proximity * (3f - 2f * Proximity); // smoothstep
-        var color = (coreBase + coreHall * HallGlow + coreNear * near) * mist;
+        var color = (coreBase + coreHall * HallGlow + coreNear * near) * mist + Tint * (0.85f + 0.15f * Mathf.Sin(t * 2.6f));
         if (Shining)
             color += coreShining * (0.75f + 0.25f * Mathf.Sin(t * 2.1f) * Mathf.Sin(t * 0.7f));
         if (m_Angry > 0f)
             color = coreAngry * (0.7f + 0.3f * Mathf.Sin(t * 40f));
         else if (m_Dark > 0f)
             color *= 0.05f;
-        m_Core.SetColor(s_Color, color);
+        m_Core.SetColor(s_Color, color * (1f - 0.94f * Veil));
     }
 }
