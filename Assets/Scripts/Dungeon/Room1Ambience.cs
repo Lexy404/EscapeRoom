@@ -29,10 +29,15 @@ public class Room1Ambience : MonoBehaviour
     [Tooltip("When a vine first has the player's hand; the other music makes way for it.")]
     [SerializeField] private AudioClip firstCaptureMusic;
     [SerializeField, Range(0f, 1f)] private float firstCaptureVolume = 0.7f;
+    [Tooltip("Once room 1's music has ended by itself, while the player is still in room 1: this, once.")]
+    [SerializeField] private AudioClip afterMusic;
+    [SerializeField, Range(0f, 1f)] private float afterVolume = 0.5f;
+    [Tooltip("Room 1 ends at this (the sinking wall): past it along its parent's z the player is in room 2.")]
+    [SerializeField] private Transform roomEnd;
 
     AudioSource m_Music, m_Capture;
     LumosSpell m_Lumos;
-    bool m_LightPlayed, m_CapturePlayed;
+    bool m_LightPlayed, m_CapturePlayed, m_AfterChecked;
     AudioSource m_Hum, m_Tension, m_Signal;
     AudioClip m_Solved;
     IntroSequence m_Sequence;
@@ -48,6 +53,8 @@ public class Room1Ambience : MonoBehaviour
         m_Music = AddSource(firstLightMusic);
         m_Capture = AddSource(firstCaptureMusic);
         m_Music.loop = m_Capture.loop = false;
+        MusicDirector.Instance.Register(m_Music);
+        MusicDirector.Instance.Register(m_Capture);
     }
 
     AudioSource AddSource(AudioClip loop)
@@ -71,6 +78,15 @@ public class Room1Ambience : MonoBehaviour
     {
         crystals.Solved -= PlaySolved;
         book.Learned -= PlaySolved;
+    }
+
+    /// <summary>Room 1 skipped or left behind (a room played again): its music never starts later.</summary>
+    public void SkipMusic()
+    {
+        m_LightPlayed = true;
+        m_CapturePlayed = true;
+        m_AfterChecked = true;
+        MusicDirector.Instance.Stop();
     }
 
     void PlaySolved() => m_Signal.PlayOneShot(m_Solved, solvedVolume);
@@ -116,11 +132,29 @@ public class Room1Ambience : MonoBehaviour
         if (!m_CapturePlayed && held)
         {
             m_CapturePlayed = true;
+            if (MusicDirector.Instance.Current != null)
+                MusicDirector.Instance.Stop(1.5f); // the snare's music comes at once
             m_Capture.volume = firstCaptureVolume;
             m_Capture.Play();
         }
         if (m_CapturePlayed && m_Music.isPlaying)
             Fade(m_Music, 0f, firstLightVolume / 0.6f);
+
+        // Room 1's music over (by itself): if the player is still in room 1, its second part.
+        if (!m_AfterChecked && (m_LightPlayed || m_CapturePlayed) && !m_Music.isPlaying && !m_Capture.isPlaying)
+        {
+            m_AfterChecked = true;
+            if (afterMusic != null && InRoom1() && !MusicDirector.Instance.AnyPlaying)
+                MusicDirector.Instance.Play("room1b", afterMusic, afterVolume);
+        }
+    }
+
+    bool InRoom1()
+    {
+        var cam = Camera.main;
+        if (cam == null || roomEnd == null || roomEnd.parent == null)
+            return true;
+        return roomEnd.parent.InverseTransformPoint(cam.transform.position).z < roomEnd.localPosition.z;
     }
 
     static void Fade(AudioSource source, float volume, float perSecond)

@@ -18,8 +18,8 @@ public abstract class Spell : MonoBehaviour
     [SerializeField] private bool unlocked;
 
     public string Id => id;
-    public string DisplayName => displayName;
-    public string MenuName => string.IsNullOrEmpty(menuName) ? displayName : menuName;
+    public string DisplayName => Loc.T(displayName);
+    public string MenuName => Loc.T(string.IsNullOrEmpty(menuName) ? displayName : menuName);
     public string Incantation => incantation;
     public Color Color => color;
     public bool Unlocked

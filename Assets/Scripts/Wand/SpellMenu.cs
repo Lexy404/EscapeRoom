@@ -211,7 +211,7 @@ public class SpellMenu
 
         // Under the ring, clear of the spells' names.
         var hint = CreateText("Hint", m_Root, 0.13f, true);
-        hint.text = m_Hint;
+        hint.text = Loc.T(m_Hint);
         hint.color = new Color(0.95f, 0.85f, 0.6f);
         hint.transform.localPosition = new Vector3(0f, -BackdropSize * 0.5f - 0.015f, 0f);
         m_Root.gameObject.SetActive(false);
@@ -234,7 +234,7 @@ public class SpellMenu
             text.font = m_Font;
         if (m_FontMaterial != null)
             text.fontSharedMaterial = m_FontMaterial;
-        text.isRightToLeftText = rightToLeft;
+        text.isRightToLeftText = rightToLeft && Loc.RightToLeft;
         text.richText = false;
         text.fontSize = size;
         text.alignment = TextAlignmentOptions.Center;

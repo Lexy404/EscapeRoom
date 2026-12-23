@@ -124,7 +124,31 @@ public class CeilingCollapse : MonoBehaviour
             wall.Opened -= OnOpened;
     }
 
-    void OnOpened() => StartCoroutine(Fall());
+    void OnOpened()
+    {
+        if (!HasFallen)
+            StartCoroutine(Fall());
+    }
+
+    /// <summary>Skipping the room: the ceiling already lies on the floor, the way through is clear, nothing falls.</summary>
+    public void SkipNow()
+    {
+        if (IsCleared)
+            return;
+        StopAllCoroutines();
+        LetWalk();
+        FoveatedRendering.Strong = false;
+        intact.SetActive(false);
+        broken.SetActive(true);
+        foreach (var piece in pieces)
+        {
+            piece.block.gameObject.SetActive(true);
+            piece.block.CanLift = true;
+        }
+        HasFallen = true;
+        IsCleared = true;
+        keepOut.enabled = false;
+    }
 
     IEnumerator Fall()
     {

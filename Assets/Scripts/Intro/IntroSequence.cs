@@ -156,13 +156,18 @@ public class IntroSequence : MonoBehaviour
     void Awake()
     {
         // Before any Start: a disabled slideshow never starts playing.
-        if (startInDungeon && slideshow != null)
+        if ((startInDungeon || RoomSkipper.ReplayRoom > 0) && slideshow != null)
             slideshow.enabled = false;
     }
 
     void Start()
     {
         BuildFallAudio();
+        if (RoomSkipper.ReplayRoom > 0)
+        {
+            StartCoroutine(ReplayStart());
+            return;
+        }
         if (startInDungeon)
         {
             StartCoroutine(DevStartInDungeon());
@@ -900,6 +905,156 @@ public class IntroSequence : MonoBehaviour
         foreach (var go in showAfterLanding)
             if (go != null)
                 go.SetActive(true);
+    }
+
+    // ---------------------------------------------------------------- skipping (RoomSkipper: tests and demos)
+
+    /// <summary>In the slideshow or the forest (not yet falling).</summary>
+    public bool InIntro => m_State == State.Slideshow || m_State == State.Wandering;
+
+    /// <summary>Standing in the dungeon, not being moved (a fall, a fling, a faint).</summary>
+    public bool CanMovePlayer => m_State == State.Done && xrOrigin != null;
+
+    /// <summary>The opening pictures (with the language choice) are up.</summary>
+    public bool InSlideshow => m_State == State.Slideshow;
+
+    public XROrigin XROrigin => xrOrigin;
+
+    /// <summary>Black, then the scene is loaded again (a room played again, <see cref="RoomSkipper.Replay"/>).</summary>
+    public IEnumerator FadeOutForReload()
+    {
+        m_State = State.Falling;
+        if (fadeGroup != null)
+            yield return Fade(fadeGroup.alpha, 1f, 0.4f);
+    }
+
+    /// <summary>The scene was loaded again to play a room once more: no pictures, no forest, straight to that room
+    /// (the ones before it as solved).</summary>
+    IEnumerator ReplayStart()
+    {
+        m_State = State.Falling;
+        if (fadeGroup != null)
+            fadeGroup.alpha = 1f;
+        if (forestZone != null)
+            forestZone.SetActive(false);
+        if (dungeonZone != null)
+            dungeonZone.SetActive(true);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Exponential;
+        ApplyUndergroundLighting();
+        ApplyDungeonLighting();
+        ShowAfterLanding();
+        ComfortVignette.Tunnel = 0f;
+        ComfortVignette.Dim = 0f;
+        m_WandTaught = true; // they know the wand already
+        var hud = GameHUD.Instance;
+        if (hud != null && !string.IsNullOrEmpty(firstObjective))
+            hud.AddObjective(firstObjectiveId, firstObjective, GameHUD.PriorityStory, announce: false);
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(true);
+        // The rooms wake up (their Start) and head tracking starts, so the player is placed by their real head.
+        yield return new WaitForSeconds(0.5f);
+        var point = landingPoint != null ? landingPoint.position : Vector3.zero;
+        var forward = landingPoint != null ? landingPoint.forward : Vector3.forward;
+        var skipper = FindAnyObjectByType<RoomSkipper>();
+        AudioListener.volume = 0f; // the rooms before are solved out of hearing
+        if (skipper != null)
+            skipper.PrepareReplay(ref point, ref forward);
+        RoomSkipper.ReplayRoom = 0;
+        var cc = xrOrigin != null ? xrOrigin.GetComponent<CharacterController>() : null;
+        if (cc != null)
+            cc.enabled = false;
+        StandAt(point, forward);
+        if (cc != null)
+            cc.enabled = true;
+        yield return new WaitForSeconds(1.5f); // the fallen stones settle, the one-shots die away
+        for (float t = 0f; t < 1f; t += Time.deltaTime)
+        {
+            AudioListener.volume = t;
+            if (fadeGroup != null)
+                fadeGroup.alpha = 1f - t;
+            yield return null;
+        }
+        AudioListener.volume = 1f;
+        if (fadeGroup != null)
+            fadeGroup.alpha = 0f;
+        m_State = State.Done;
+        DungeonEntered?.Invoke();
+    }
+
+    /// <summary>The slideshow and the forest are skipped: the player wakes up at the landing point in the dungeon.</summary>
+    public void SkipIntro()
+    {
+        if (!InIntro)
+            return;
+        if (slideshow != null && slideshow.IsPlaying)
+            slideshow.Abort();
+        if (m_FirstMoments != null)
+            StopCoroutine(m_FirstMoments);
+        var hud = GameHUD.Instance;
+        if (hud != null)
+        {
+            hud.ClearMessages();
+            if (!string.IsNullOrEmpty(firstObjective))
+                hud.AddObjective(firstObjectiveId, firstObjective, GameHUD.PriorityStory, announce: false);
+        }
+        StartCoroutine(SkipIntroRoutine());
+    }
+
+    IEnumerator SkipIntroRoutine()
+    {
+        bool frozen = m_State == State.Slideshow;
+        m_State = State.Falling; // no walk counting
+        if (fadeGroup != null)
+            yield return Fade(fadeGroup.alpha, 1f, 0.3f);
+        if (forestZone != null)
+            forestZone.SetActive(false);
+        if (dungeonZone != null)
+            dungeonZone.SetActive(true);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Exponential;
+        ApplyUndergroundLighting();
+        ApplyDungeonLighting();
+        ShowAfterLanding();
+        var cc = xrOrigin != null ? xrOrigin.GetComponent<CharacterController>() : null;
+        if (cc != null)
+            cc.enabled = false;
+        StandAtLanding();
+        if (frozen)
+            RestoreBehaviours(onlyGravity: false); // the slideshow held the player still
+        if (cc != null)
+            cc.enabled = true;
+        if (Wand.Instance != null)
+            Wand.Instance.SetInputEnabled(true);
+        yield return null;
+        if (fadeGroup != null)
+            yield return Fade(1f, 0f, 0.8f);
+        m_State = State.Done;
+        DungeonEntered?.Invoke();
+        if (!m_WandTaught)
+            StartCoroutine(TeachWandInDungeon());
+    }
+
+    /// <summary>Moves the player behind a short fade to a floor point, looking along forward (skipping a room).
+    /// whileDark runs while the screen is black.</summary>
+    public IEnumerator MovePlayer(Vector3 point, Vector3 forward, System.Action whileDark)
+    {
+        if (!CanMovePlayer)
+            yield break;
+        m_State = State.Falling;
+        if (fadeGroup != null)
+            yield return Fade(fadeGroup.alpha, 1f, 0.3f);
+        whileDark?.Invoke();
+        var cc = xrOrigin.GetComponent<CharacterController>();
+        if (cc != null)
+            cc.enabled = false;
+        StandAt(point, forward);
+        if (cc != null)
+            cc.enabled = true;
+        yield return new WaitForSeconds(0.2f);
+        if (fadeGroup != null)
+            yield return Fade(1f, 0f, 0.6f);
+        m_State = State.Done;
     }
 
     /// <summary>DEV ONLY (startInDungeon): straight into the dungeon, for testing rooms without the intro.</summary>

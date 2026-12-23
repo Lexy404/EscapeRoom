@@ -69,6 +69,21 @@ public class SinkingWall : MonoBehaviour
             StartCoroutine(Open());
     }
 
+    /// <summary>Skipping the room: the wall is down at once, wherever the player is.</summary>
+    public void OpenNow()
+    {
+        if (IsOpen || IsOpening)
+            return;
+        if (nextRoom != null && !nextRoom.activeSelf)
+            nextRoom.SetActive(true);
+        // At once and silently: the room is skipped (the player is moved while the screen is black).
+        transform.localPosition += Vector3.down * depth;
+        foreach (var web in cobwebs)
+            web.gameObject.SetActive(false);
+        IsOpen = true;
+        Opened?.Invoke();
+    }
+
     IEnumerator Open()
     {
         IsOpening = true;

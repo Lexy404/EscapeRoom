@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// What a prophecy orb of a spirit's three holds (room 3's orb picker, <see cref="SpiritRide"/>): a vision that
@@ -15,7 +17,12 @@ public class VisionOrb : MonoBehaviour
     [SerializeField] private Material visionMaterial;
     [Tooltip("The picture's size inside the glass (the orb's own scale, m).")]
     [SerializeField] private float pictureSize = 0.17f;
-    [SerializeField] private int mirrorResolution = 256;
+    [SerializeField] private int mirrorResolution = 512;
+    [Header("The mirror's view of the wand hand")]
+    [Tooltip("Round the hand from where the player looks: 0 = in front of it, facing the player; 90 = at its right; 180 = behind it, over the shoulder.")]
+    [SerializeField] private float mirrorAngle = 0f;
+    [SerializeField] private float mirrorDistance = 0.45f;
+    [SerializeField] private float mirrorHeight = 0.15f;
 
     static readonly int s_Reveal = Shader.PropertyToID("_Reveal");
     static readonly int s_Main = Shader.PropertyToID("_MainTex");
@@ -86,8 +93,55 @@ public class VisionOrb : MonoBehaviour
         }
     }
 
+    // While the mirror camera draws: the spirit the player rides and the orbs (this one too) stay out of its view;
+    // between the camera and the hand they would hide it.
+    readonly List<Renderer> m_Hidden = new List<Renderer>();
+
+    void OnEnable()
+    {
+        RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+        RenderPipelineManager.endCameraRendering += OnEndCamera;
+    }
+
+    void OnDisable()
+    {
+        RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+        RenderPipelineManager.endCameraRendering -= OnEndCamera;
+        if (m_Camera != null)
+            m_Camera.enabled = false;
+    }
+
+    void CollectHidden()
+    {
+        m_Hidden.Clear();
+        foreach (var spirit in FindObjectsByType<ShadowSpirit>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            m_Hidden.AddRange(spirit.GetComponentsInChildren<Renderer>());
+        foreach (var orb in FindObjectsByType<ProphecyOrb>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            m_Hidden.AddRange(orb.GetComponentsInChildren<Renderer>());
+    }
+
+    void OnBeginCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera != m_Camera)
+            return;
+        foreach (var r in m_Hidden)
+            if (r != null)
+                r.forceRenderingOff = true;
+    }
+
+    void OnEndCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera != m_Camera)
+            return;
+        foreach (var r in m_Hidden)
+            if (r != null)
+                r.forceRenderingOff = false;
+    }
+
     void OnDestroy()
     {
+        if (m_Camera != null)
+            Destroy(m_Camera.gameObject);
         if (m_Material != null)
             Destroy(m_Material);
         if (m_Texture != null)
@@ -112,16 +166,19 @@ public class VisionOrb : MonoBehaviour
     {
         if (m_Camera != null)
             return;
-        m_Texture = new RenderTexture(mirrorResolution, mirrorResolution, 16) { name = "OrbMirror" };
+        // Sharp enough up close (the orb nearly fills the view): at least 512 px, smoothed edges.
+        int size = Mathf.Max(mirrorResolution, 512);
+        m_Texture = new RenderTexture(size, size, 16) { name = "OrbMirror", antiAliasing = 4 };
+        m_Texture.filterMode = FilterMode.Trilinear;
+        m_Texture.useMipMap = false;
         var go = new GameObject("MirrorCamera");
-        go.transform.SetParent(transform, false);
-        m_Camera = go.AddComponent<Camera>();
+        m_Camera = go.AddComponent<Camera>(); // not in the orb: it stands before the hand (see LateUpdate)
         m_Camera.targetTexture = m_Texture;
         m_Camera.clearFlags = CameraClearFlags.SolidColor;
         m_Camera.backgroundColor = Color.black;
         m_Camera.fieldOfView = 100f; // wide: the player small in the middle of the glass
-        m_Camera.nearClipPlane = 0.25f; // past its own glass
-        m_Camera.farClipPlane = 6f;
+        m_Camera.nearClipPlane = 0.04f;
+        m_Camera.farClipPlane = 1.1f; // the hand and the wand; behind them only mist
         m_Camera.stereoTargetEye = StereoTargetEyeMask.None;
         m_Camera.cullingMask = ~(1 << ComfortVignette.Layer); // not the dark screen before the eyes, not the HUD
         m_Camera.enabled = false;
@@ -151,7 +208,14 @@ public class VisionOrb : MonoBehaviour
         if (mirror)
         {
             if (show)
+            {
                 EnsureMirror();
+                if (!m_Camera.enabled)
+                {
+                    CollectHidden();
+                    m_Aimed = false;
+                }
+            }
             if (m_Camera != null)
                 m_Camera.enabled = show;
         }
@@ -167,24 +231,36 @@ public class VisionOrb : MonoBehaviour
             m_Picture.rotation = Quaternion.LookRotation(away, cam.transform.up);
         if (m_Camera != null)
         {
-            // From inside the glass at the player's wand hand, close up: it follows the hand and the wand as they move;
-            // all round them mist.
-            var target = eye + Vector3.down * 0.3f;
-            float span = 0.5f;
-            if (Wand.Instance != null)
+            // A mirror held before the wand hand: the camera stands in front of it, a little above, on the side the
+            // player looks from, and sees the hand and the wand close up; all round them mist (nothing past them is
+            // drawn: the spirit and the orbs are left out, the far plane is just behind the hand).
+            var target = eye + cam.transform.forward * 0.35f + Vector3.down * 0.35f;
+            float span = 0.22f;
+            var tip = Wand.Instance != null ? Wand.Instance.Tip : null;
+            if (tip != null && tip.parent != null)
             {
-                var grip = Wand.Instance.transform.position;
-                var tip = Wand.Instance.Tip != null ? Wand.Instance.Tip.position : grip;
-                target = Vector3.Lerp(grip, tip, 0.35f);
-                span = 0.2f + 0.5f * Vector3.Distance(grip, tip);
+                // The wand's own transform stays at the rig: the handle is where the tip's wand is held.
+                var grip = tip.parent.position + tip.parent.forward * 0.04f;
+                target = Vector3.Lerp(grip, tip.position, 0.3f);
+                span = 0.07f + 0.28f * Vector3.Distance(grip, tip.position); // close: the hand and the wand fill the glass
             }
-            var look = target - transform.position;
-            float dist = Mathf.Max(0.3f, look.magnitude);
+            var toward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
+            if (toward.sqrMagnitude < 1e-4f)
+                toward = Vector3.forward;
+            toward = Quaternion.AngleAxis(mirrorAngle, Vector3.up) * toward.normalized;
+            var from = target + toward * mirrorDistance + Vector3.up * mirrorHeight;
+            var look = target - from;
+            float dist = look.magnitude;
             var aim = Quaternion.LookRotation(look, Vector3.up);
-            m_Camera.transform.SetPositionAndRotation(transform.position,
-                m_Aimed ? Quaternion.Slerp(m_Camera.transform.rotation, aim, Mathf.Clamp01(Time.deltaTime * 12f)) : aim);
+            float follow = Mathf.Clamp01(Time.deltaTime * 10f);
+            if (m_Aimed)
+                m_Camera.transform.SetPositionAndRotation(Vector3.Lerp(m_Camera.transform.position, from, follow),
+                    Quaternion.Slerp(m_Camera.transform.rotation, aim, follow));
+            else
+                m_Camera.transform.SetPositionAndRotation(from, aim);
             m_Aimed = true;
-            m_Camera.fieldOfView = Mathf.Clamp(2f * Mathf.Atan(span / dist) * Mathf.Rad2Deg, 12f, 70f);
+            m_Camera.farClipPlane = dist + 0.35f;
+            m_Camera.fieldOfView = Mathf.Clamp(2f * Mathf.Atan(span / dist) * Mathf.Rad2Deg, 20f, 70f);
             m_Material.SetVector(s_Body, new Vector4(0.5f, 2f, -2f, 0f));
             m_Material.SetFloat(s_Hole, 0.28f);
         }

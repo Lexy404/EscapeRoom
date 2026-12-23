@@ -335,6 +335,54 @@ public class StoneBridge : MonoBehaviour
         body.interpolation = RigidbodyInterpolation.None; // moved here, every frame
     }
 
+    /// <summary>Skipping the room: every right piece lies in its place at once (the way back stays open).</summary>
+    public void SolveNow()
+    {
+        if (IsSolved)
+            return;
+        StopAllCoroutines();
+        for (int i = 0; i < places.Length; i++)
+        {
+            var place = places[i];
+            Slab slab = null;
+            foreach (var s in slabs)
+                if (s.belongs == i)
+                    slab = s;
+            if (slab == null || slab.place == place)
+                continue;
+            if (slab.place != null)
+                slab.place.slab = null;
+            if (place.slab != null && place.slab != slab)
+            {
+                // A wrong piece lies here: back where it lay when the player walked in.
+                var other = place.slab;
+                other.place = null;
+                if (other.hasHome)
+                    other.stone.transform.SetPositionAndRotation(transform.TransformPoint(other.home), transform.rotation * other.homeTurn);
+            }
+            slab.stone.gameObject.SetActive(true);
+            Seize(slab);
+            slab.stone.Body.detectCollisions = true;
+            var stone = slab.stone.transform;
+            stone.SetPositionAndRotation(place.point.position, Straight(stone.rotation, place.point.rotation));
+            place.slab = slab;
+            slab.place = place;
+            slab.left = null;
+            slab.busy = false;
+            slab.settledAt = Time.time;
+            place.deck.enabled = true;
+        }
+        Physics.SyncTransforms();
+        int placed = 0;
+        foreach (var place in places)
+            if (place.slab != null)
+                placed++;
+        Placed = placed;
+        m_Moving = 0;
+        IsSolved = true;
+        Solved?.Invoke();
+    }
+
     IEnumerator Settle(Slab slab, Place place)
     {
         place.slab = slab;

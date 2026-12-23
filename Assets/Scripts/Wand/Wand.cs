@@ -147,7 +147,7 @@ public class Wand : MonoBehaviour
         if (makeActive)
             SetActive(m_Spells.IndexOf(spell));
         if (announce && GameHUD.Instance != null)
-            GameHUD.Instance.ShowMessage(string.Format(learnedMessage, spell.DisplayName));
+            GameHUD.Instance.ShowMessage(string.Format(Loc.T(learnedMessage), spell.DisplayName));
         PlaySound(m_SelectClip, 0.8f);
         Sparkle(spell.Color, 30);
     }

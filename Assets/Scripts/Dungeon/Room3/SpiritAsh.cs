@@ -39,6 +39,8 @@ public class SpiritAsh : MonoBehaviour
     public static IReadOnlyList<SpiritAsh> All => s_All;
     public Brazier Pillar => pillar;
     public bool IsPoured => m_Poured;
+    /// <summary>The player has lifted it at least once.</summary>
+    public bool WasLifted { get; private set; }
     /// <summary>It was brought to the wrong bowl.</summary>
     public event System.Action<SpiritAsh, Brazier> Refused;
     /// <summary>It poured itself into its own bowl.</summary>
@@ -72,6 +74,7 @@ public class SpiritAsh : MonoBehaviour
         transform.position = floor;
         transform.rotation = away.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(away.normalized, Vector3.up) : Quaternion.identity;
         m_Poured = false;
+        WasLifted = false;
         gameObject.SetActive(true);
         if (m_Body == null)
             m_Body = GetComponent<Rigidbody>();
@@ -118,6 +121,8 @@ public class SpiritAsh : MonoBehaviour
         if (m_Poured || m_Lev == null)
             return;
         bool carried = m_Lev.IsCarried;
+        if (carried)
+            WasLifted = true;
         if (m_Trail != null)
         {
             var emission = m_Trail.emission;

@@ -189,6 +189,20 @@ public class SpellBook : MonoBehaviour
         return outside.magnitude < touchDistance;
     }
 
+    /// <summary>Skipping the room: the spell is known at once, without the book's show.</summary>
+    public void LearnNow()
+    {
+        if (IsLearned)
+            return;
+        m_Started = true;
+        if (snare != null)
+            snare.Withdraw();
+        IsLearned = true;
+        if (Wand.Instance != null)
+            Wand.Instance.UnlockSpell(spellId, announce: false);
+        Learned?.Invoke();
+    }
+
     /// <summary>Opens the book and teaches the spell.</summary>
     public void Open()
     {

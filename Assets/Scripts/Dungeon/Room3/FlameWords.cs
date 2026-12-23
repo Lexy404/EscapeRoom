@@ -29,7 +29,8 @@ public class FlameWords : MonoBehaviour
 
     TextMeshPro m_Text;
     Material m_Material;
-    Vector3[] m_Flat;
+    // One per mesh of the text: letters missing from the font (Cyrillic) come from a fallback font, in a sub-mesh.
+    Vector3[][] m_Flat;
     MeshRenderer m_Renderer;
     float[] m_CharX;
     float m_Level, m_Target, m_Angle;
@@ -39,7 +40,7 @@ public class FlameWords : MonoBehaviour
     static readonly int s_FaceColor = Shader.PropertyToID("_FaceColor");
     static readonly int s_UnderlayColor = Shader.PropertyToID("_UnderlayColor");
 
-    public string Line => line;
+    public string Line => Loc.T(line);
     public bool IsShown => m_Target > 0f;
 
     void Awake()
@@ -67,6 +68,11 @@ public class FlameWords : MonoBehaviour
         m_Renderer.enabled = false;
     }
 
+    // Another language chosen in the menu: the line is laid out again (in its new words and direction).
+    void OnEnable() => Loc.Changed += Relayout;
+    void OnDisable() => Loc.Changed -= Relayout;
+    void Relayout() => m_Built = false;
+
     void OnDestroy()
     {
         if (m_Material != null)
@@ -85,7 +91,8 @@ public class FlameWords : MonoBehaviour
     void Build()
     {
         m_Built = true;
-        m_Text.text = line + Separator;
+        m_Text.isRightToLeftText = Loc.RightToLeft;
+        m_Text.text = Loc.T(line) + Separator;
         m_Text.fontSize = 10f;
         m_Text.ForceMeshUpdate();
         // Measured at size 10: the line's height (with the letters that hang below it, about 1.25 letter heights) and width.
@@ -98,7 +105,9 @@ public class FlameWords : MonoBehaviour
         m_Text.fontSize = size;
         m_Text.ForceMeshUpdate();
         var info = m_Text.textInfo;
-        m_Flat = (Vector3[])info.meshInfo[0].vertices.Clone();
+        m_Flat = new Vector3[info.meshInfo.Length][];
+        for (int m = 0; m < info.meshInfo.Length; m++)
+            m_Flat[m] = info.meshInfo[m].vertices != null ? (Vector3[])info.meshInfo[m].vertices.Clone() : new Vector3[0];
         m_CharX = new float[info.characterCount];
         for (int i = 0; i < info.characterCount; i++)
         {
@@ -106,7 +115,8 @@ public class FlameWords : MonoBehaviour
             if (!c.isVisible)
                 continue;
             int v = c.vertexIndex;
-            m_CharX[i] = (m_Flat[v].x + m_Flat[v + 2].x) * 0.5f;
+            var flat = m_Flat[c.materialReferenceIndex];
+            m_CharX[i] = (flat[v].x + flat[v + 2].x) * 0.5f;
         }
     }
 
@@ -117,31 +127,59 @@ public class FlameWords : MonoBehaviour
         m_Level = Mathf.MoveTowards(m_Level, m_Target, Time.deltaTime / Mathf.Max(0.05f, fadeSeconds));
         if (m_Level <= 0f)
         {
-            m_Renderer.enabled = false;
+            SetVisible(false);
             return;
         }
         if (!m_Built)
             Build();
-        m_Renderer.enabled = true;
-        m_Angle += Time.deltaTime * 360f / Mathf.Max(1f, turnSeconds);
+        SetVisible(true);
+        // Hebrew is read from the right: the line comes in from the left. Other languages the other way round.
+        m_Angle += (Loc.RightToLeft ? 1f : -1f) * Time.deltaTime * 360f / Mathf.Max(1f, turnSeconds);
         // Turning this way the front of the ring moves to the right: the following (left-hand) words come into view.
         transform.localRotation = Quaternion.Euler(0f, -m_Angle, 0f);
         Bend();
         if (m_Material != null)
         {
             float flicker = 0.85f + 0.15f * Mathf.PerlinNoise(Time.time * 7f, 3.1f);
-            m_Material.SetColor(s_UnderlayColor, new Color(m_Color.r, m_Color.g, m_Color.b, 0.75f * m_Level * flicker));
+            var glow = new Color(m_Color.r, m_Color.g, m_Color.b, 0.75f * m_Level * flicker);
+            m_Material.SetColor(s_UnderlayColor, glow);
+            foreach (var sub in m_Text.GetComponentsInChildren<TMP_SubMesh>())
+            {
+                var fallback = sub.sharedMaterial;
+                if (fallback != null && fallback.HasProperty(s_UnderlayColor))
+                {
+                    if (!fallback.IsKeywordEnabled("UNDERLAY_ON") && m_Material.IsKeywordEnabled("UNDERLAY_ON"))
+                    {
+                        // The fallback material copies the main one when made: make sure it glows the same.
+                        fallback.EnableKeyword("UNDERLAY_ON");
+                        foreach (var name in new[] { "_UnderlayOffsetX", "_UnderlayOffsetY", "_UnderlayDilate", "_UnderlaySoftness" })
+                            if (m_Material.HasProperty(name) && fallback.HasProperty(name))
+                                fallback.SetFloat(name, m_Material.GetFloat(name));
+                    }
+                    fallback.SetColor(s_UnderlayColor, glow);
+                }
+            }
         }
+    }
+
+    /// <summary>The text and its sub-meshes (letters from a fallback font have their own renderer).</summary>
+    void SetVisible(bool on)
+    {
+        m_Renderer.enabled = on;
+        foreach (var sub in m_Text.GetComponentsInChildren<TMP_SubMesh>(true))
+            if (sub.renderer != null)
+                sub.renderer.enabled = on;
     }
 
     /// <summary>Every letter onto the ring, upright, facing out; flickering and licking upwards like a flame.</summary>
     void Bend()
     {
         var info = m_Text.textInfo;
-        var bent = info.meshInfo[0].vertices;
-        var colors = info.meshInfo[0].colors32;
-        if (bent == null || bent.Length < m_Flat.Length)
+        if (m_Flat == null || info.meshInfo.Length < m_Flat.Length)
             return;
+        for (int m = 0; m < m_Flat.Length; m++)
+            if (info.meshInfo[m].vertices == null || info.meshInfo[m].vertices.Length < m_Flat[m].Length)
+                return;
         float t = Time.time;
         var hot = Color.Lerp(m_Color, Color.white, 0.75f);
         for (int i = 0; i < info.characterCount; i++)
@@ -150,6 +188,10 @@ public class FlameWords : MonoBehaviour
             if (!c.isVisible)
                 continue;
             int v = c.vertexIndex;
+            int mesh = c.materialReferenceIndex;
+            var flatMesh = m_Flat[mesh];
+            var bent = info.meshInfo[mesh].vertices;
+            var colors = info.meshInfo[mesh].colors32;
             float theta = m_CharX[i] / radius;
             float s = Mathf.Sin(theta), co = Mathf.Cos(theta);
             var centre = new Vector3(s * radius, 0f, -co * radius);
@@ -160,7 +202,7 @@ public class FlameWords : MonoBehaviour
             float bright = Mathf.Clamp01(0.6f + 0.6f * Mathf.PerlinNoise(t * 6f, seed + 13f)) * m_Level;
             for (int k = 0; k < 4; k++)
             {
-                var p = m_Flat[v + k];
+                var p = flatMesh[v + k];
                 float dx = p.x - m_CharX[i];
                 // The tops of the letters stretch up and sway, the feet stay put.
                 bool top = k == 1 || k == 2;

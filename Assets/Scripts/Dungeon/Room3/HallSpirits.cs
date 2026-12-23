@@ -68,23 +68,25 @@ public class HallSpirits : MonoBehaviour
 
     [Header("Texts (Hebrew)")]
     [SerializeField] private string task = "השמידו את רוחות האופל";
-    [SerializeField] private string lightsUp = "הנברשות נדלקות מעצמן...";
+    [SerializeField] private string lightsUp = "מעגלי הקסם נדלקים מעצמם...";
     [SerializeField] private string formed = "משהו אפל מתעצב בתוך האור... רוחות!";
     [SerializeField] private string firstHit = "הטפרים שלהן חדים... אש אולי תשרוף אותן.";
     [SerializeField] private string firstFire = "אש ירוקה! צריך לזוז ממנה!";
     [SerializeField] private string firstFled = "האור מבריח אותן, אבל רק לרגע.";
     [SerializeField] private string oneBurnt = "היא התפוררה לאפר!";
-    [SerializeField] private string allBurnt = "שלוש ערימות אפר, ועדיין לוחשות בצבעי הרוחות... ומתחת לנברשות מחכות שלוש קערות ריקות.";
+    [SerializeField] private string allBurnt = "שלוש ערימות אפר, ועדיין לוחשות בצבעי הרוחות... ובראשי העמודים שמתחת למעגלים מחכות שלוש קערות ריקות.";
     [SerializeField] private string fainting = "אין לי יותר כוח...";
-    [SerializeField] private string cameTo = "התעוררתי בכניסה... הרוחות חזרו לנברשות. הפעם אהיה מהיר יותר.";
+    [SerializeField] private string cameTo = "התעוררתי בכניסה... הרוחות חזרו אל המעגלים. הפעם אהיה מהיר יותר.";
     [SerializeField] private float thoughtSeconds = 4.5f;
+    [Tooltip("The ash line is only a hint: said this long after the last spirit burns (s, after the sky's own line) if no ash has been lifted yet.")]
+    [SerializeField] private float ashHintAfter = 30f;
 
     const string TaskId = "r3_spirits";
 
     bool m_Started, m_Hit, m_Fled, m_Fire, m_Fainting, m_Fove;
     int m_Burnt, m_Turn;
     float m_NextAttack;
-    Coroutine m_Sequence;
+    Coroutine m_Sequence, m_Hint;
     IntroSequence m_Intro;
 
     public bool Started => m_Started;
@@ -93,6 +95,8 @@ public class HallSpirits : MonoBehaviour
     public float AttackInterval => lapSeconds / Mathf.Max(1, spirits.Length);
     /// <summary>All the spirits are ash.</summary>
     public event System.Action Cleared;
+    /// <summary>The last summoning circle is alight: the spirits are about to be called up.</summary>
+    public event System.Action Summoning;
 
     Transform Room => transform.parent != null ? transform.parent : transform;
 
@@ -157,6 +161,7 @@ public class HallSpirits : MonoBehaviour
                 c.Ignite();
             yield return new WaitForSeconds(igniteGap);
         }
+        Summoning?.Invoke();
         if (orbGlow != null)
             orbGlow.Wake();
         yield return new WaitForSeconds(formDelay);
@@ -249,13 +254,38 @@ public class HallSpirits : MonoBehaviour
         {
             if (GameHUD.Instance != null && GameHUD.Instance.HasObjective(TaskId))
                 GameHUD.Instance.CompleteObjective(TaskId);
-            Thought(allBurnt, 6f);
+            m_Hint = StartCoroutine(AshHint());
             if (health != null)
                 health.SetActive(false);
             Cleared?.Invoke();
         }
         else
             Thought(oneBurnt, 3f);
+    }
+
+    /// <summary>The ash line, only for a player who doesn't think of lifting the ash himself.</summary>
+    IEnumerator AshHint()
+    {
+        float until = Time.time + ashHintAfter;
+        while (Time.time < until)
+        {
+            if (AshTouched())
+            {
+                m_Hint = null;
+                yield break;
+            }
+            yield return null;
+        }
+        m_Hint = null;
+        Thought(allBurnt, 7f);
+    }
+
+    bool AshTouched()
+    {
+        foreach (var a in ashes)
+            if (a != null && (a.WasLifted || a.IsPoured))
+                return true;
+        return false;
     }
 
     // ---------------------------------------------------------------- losing
@@ -298,6 +328,11 @@ public class HallSpirits : MonoBehaviour
         {
             StopCoroutine(m_Sequence);
             m_Sequence = null;
+        }
+        if (m_Hint != null)
+        {
+            StopCoroutine(m_Hint);
+            m_Hint = null;
         }
         foreach (var s in spirits)
             if (s != null)

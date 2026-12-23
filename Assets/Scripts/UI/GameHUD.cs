@@ -43,7 +43,7 @@ public class GameHUD : MonoBehaviour
 
     [Header("Message panel (angles in degrees from the view centre, sizes in meters)")]
     [SerializeField] private float distance = 1.5f;
-    [SerializeField] private float messagePitch = -21f;
+    [SerializeField] private float messagePitch = -9f; // higher than the edge of the lenses: read without looking down
     [SerializeField] private float messageWidth = 1.15f;
     [SerializeField] private float messageFontSize = 0.6f;
     [SerializeField] private float hintFontSize = 0.34f;
@@ -144,6 +144,7 @@ public class GameHUD : MonoBehaviour
     float m_LineHeight;
 
     public bool IsShowingMessage => m_MessageRoutine != null;
+    public bool IsVisible => m_Visible;
 
     void Awake()
     {
@@ -162,15 +163,38 @@ public class GameHUD : MonoBehaviour
         m_Continue.AddBinding("<XRController>{RightHand}/{PrimaryButton}");
         m_Continue.AddBinding("<XRController>{RightHand}/{SecondaryButton}");
         m_Continue.AddBinding("<XRController>{LeftHand}/{PrimaryButton}");
-        m_Continue.AddBinding("<XRController>{LeftHand}/{SecondaryButton}");
         m_Continue.AddBinding("<Keyboard>/space");
         m_Continue.AddBinding("<Keyboard>/enter");
         m_Continue.performed += OnContinue;
         m_Continue.Enable();
+        Loc.Changed += OnLanguageChanged;
+    }
+
+    /// <summary>The HUD is built before the player picks a language: its own titles and the text direction follow.</summary>
+    void OnLanguageChanged()
+    {
+        if (m_Root == null)
+            return;
+        foreach (var text in m_Root.GetComponentsInChildren<TMP_Text>(true))
+            if (!text.name.StartsWith("Number_"))
+                text.isRightToLeftText = rightToLeft && Loc.RightToLeft;
+        m_Hint.text = Loc.T(continueHint);
+        m_Title.text = Loc.T(tasksTitle);
+        if (m_HealthText != null)
+            m_HealthText.text = Loc.T(healthTitle);
+        foreach (var o in m_Objectives)
+        {
+            o.text.text = Loc.T(o.text.text);
+            Measure(o);
+            if (!o.flying)
+                Land(o); // the other side of the list for the other reading direction
+        }
+        Layout();
     }
 
     void OnDisable()
     {
+        Loc.Changed -= OnLanguageChanged;
         if (m_Continue == null)
             return;
         m_Continue.performed -= OnContinue;
@@ -180,6 +204,10 @@ public class GameHUD : MonoBehaviour
     }
 
     void OnContinue(InputAction.CallbackContext _) => m_ContinuePressed = true;
+
+    // The spell books' pages are laid out in the scene in Hebrew: they follow the language chosen last time (the
+    // player may choose again before the slideshow).
+    void Start() => Loc.ApplyToScene();
 
     void OnDestroy()
     {
@@ -199,6 +227,7 @@ public class GameHUD : MonoBehaviour
     {
         if (string.IsNullOrEmpty(text))
             return;
+        text = Loc.T(text);
         m_Messages.Enqueue(new Message { text = text, seconds = seconds, style = style });
         if (m_MessageRoutine == null)
             m_MessageRoutine = StartCoroutine(MessageLoop());
@@ -231,7 +260,7 @@ public class GameHUD : MonoBehaviour
     /// <summary>Closes this message if it is the one on screen (it no longer applies).</summary>
     public void DismissMessage(string text)
     {
-        if (m_MessageRoutine != null && m_MessageOnScreen == text)
+        if (m_MessageRoutine != null && m_MessageOnScreen == Loc.T(text))
             m_Skip = true;
     }
 
@@ -246,7 +275,7 @@ public class GameHUD : MonoBehaviour
         var o = new Objective { id = id, priority = priority, order = m_NextOrder++ };
         // Created under the (always active) root so TextMeshPro is initialised and can measure itself.
         o.text = CreateText("Task_" + id, m_Root, messageFont, messageFontMaterial, taskColor);
-        o.text.text = text;
+        o.text.text = Loc.T(text);
         o.badge = new Panel("Badge_" + id, m_Tasks, panelMaterial, CircleTexture(), QueueBadge);
         o.badge.SetSize(BadgeSize, BadgeSize, BadgeSize * 0.5f);
         o.badge.SetColor(accentColor);
@@ -290,7 +319,7 @@ public class GameHUD : MonoBehaviour
         var o = FindObjective(id);
         if (o == null)
             return;
-        o.text.text = text;
+        o.text.text = Loc.T(text);
         Measure(o);
         if (!o.flying)
             o.text.rectTransform.sizeDelta = new Vector2(TaskTextWidth, o.textHeight + 0.01f);
@@ -298,6 +327,14 @@ public class GameHUD : MonoBehaviour
     }
 
     public bool HasObjective(string id) => FindObjective(id) != null;
+
+    /// <summary>Marks every task of this priority as done (a room is skipped: its own tasks leave the list).</summary>
+    public void CompleteObjectives(int priority)
+    {
+        foreach (var o in m_Objectives.ToArray())
+            if (o.priority == priority)
+                CompleteObjective(o.id);
+    }
 
     /// <summary>Hides or shows the whole HUD (e.g. during cutscenes).</summary>
     public void SetVisible(bool visible)
@@ -329,7 +366,7 @@ public class GameHUD : MonoBehaviour
         m_MessageText.alignment = TextAlignmentOptions.Top;
         m_MessageText.rectTransform.pivot = new Vector2(0.5f, 1f);
         m_Hint = CreateText("Hint", m_MessagePanel, messageFont, messageFontMaterial, accentColor);
-        m_Hint.text = continueHint;
+        m_Hint.text = Loc.T(continueHint);
         m_Hint.fontSize = hintFontSize;
         m_Hint.alignment = TextAlignmentOptions.BottomLeft;
         m_Hint.rectTransform.pivot = new Vector2(0f, 0f);
@@ -349,7 +386,7 @@ public class GameHUD : MonoBehaviour
         m_TitlePlate.SetSize(tasksWidth, TitleHeight, Corner);
         m_TitlePlate.transform.localPosition = new Vector3(0f, -TitleHeight * 0.5f, 0f);
         m_Title = CreateText("Title", m_Tasks, headingFont, headingFontMaterial, accentColor);
-        m_Title.text = tasksTitle;
+        m_Title.text = Loc.T(tasksTitle);
         m_Title.fontSize = titleFontSize;
         m_Title.alignment = TextAlignmentOptions.Center;
         m_Title.rectTransform.sizeDelta = new Vector2(tasksWidth, TitleHeight);
@@ -405,7 +442,7 @@ public class GameHUD : MonoBehaviour
         m_HealthFill = new Panel("Fill", m_Health, panelMaterial, circle, QueueBadge + 1);
         m_HealthFill.SetColor(healthColor);
         m_HealthText = CreateText("Title", m_Health, headingFont, headingFontMaterial, accentColor);
-        m_HealthText.text = healthTitle;
+        m_HealthText.text = Loc.T(healthTitle);
         m_HealthText.fontSize = taskFontSize;
         m_HealthText.alignment = TextAlignmentOptions.Bottom;
         m_HealthText.rectTransform.sizeDelta = new Vector2(w, 0.06f);
@@ -588,7 +625,7 @@ public class GameHUD : MonoBehaviour
             text.font = font;
         if (material != null)
             text.fontSharedMaterial = material;
-        text.isRightToLeftText = rightToLeft;
+        text.isRightToLeftText = rightToLeft && Loc.RightToLeft;
         text.textWrappingMode = TextWrappingModes.Normal;
         text.color = color;
         text.richText = false;
@@ -816,6 +853,8 @@ public class GameHUD : MonoBehaviour
             m_MessagePanel.gameObject.SetActive(true);
             // Thoughts differ by colour only: slanted Hebrew reads oddly (and TMP misplaces RTL punctuation in italics).
             m_MessageText.text = message.text;
+            // Lines start on the side the language is read from (Hebrew: the right).
+            m_MessageText.alignment = Rtl ? TextAlignmentOptions.TopRight : TextAlignmentOptions.TopLeft;
             float textHeight = m_MessageText.GetPreferredValues(message.text, messageWidth, 10f).y;
 
             float hintRow = waitForPress ? hintFontSize * 0.14f : 0f;
@@ -825,7 +864,9 @@ public class GameHUD : MonoBehaviour
             m_MessageBorder.SetSize(w + Border * 2f, h + Border * 2f, Corner + Border);
             m_MessageText.rectTransform.sizeDelta = new Vector2(messageWidth, textHeight + 0.01f);
             m_MessageText.transform.localPosition = new Vector3(0f, h * 0.5f - Pad, -0.001f);
-            m_Hint.transform.localPosition = new Vector3(-w * 0.5f + Pad, -h * 0.5f + Pad * 0.5f, -0.001f);
+            m_Hint.rectTransform.pivot = new Vector2(Rtl ? 0f : 1f, 0f);
+            m_Hint.alignment = Rtl ? TextAlignmentOptions.BottomLeft : TextAlignmentOptions.BottomRight;
+            m_Hint.transform.localPosition = new Vector3((Rtl ? -1f : 1f) * (w * 0.5f - Pad), -h * 0.5f + Pad * 0.5f, -0.001f);
             m_Hint.gameObject.SetActive(waitForPress);
 
             yield return FadeMessage(color, 0f, 1f, 0.3f);
@@ -897,6 +938,13 @@ public class GameHUD : MonoBehaviour
 
     float TaskTextWidth => tasksWidth - Pad * 2f - BadgeSize - BadgeGap;
     float TaskTextRight => tasksWidth * 0.5f - Pad - BadgeSize - BadgeGap;
+
+    // Hebrew reads from the right: the number badges on the right, the text right-aligned beside them. English and
+    // Russian the other way round.
+    static bool Rtl => Loc.RightToLeft;
+    /// <summary>The x of the row's text anchor (its reading start).</summary>
+    float TaskTextStart => Rtl ? TaskTextRight : -TaskTextRight;
+    float BadgeX => (Rtl ? 1f : -1f) * (tasksWidth * 0.5f - Pad - BadgeSize * 0.5f);
     float ListTop => -(TitleHeight + TitleGap);
 
     /// <summary>Height of a task's text at list size (independent of its current, possibly animated, size).</summary>
@@ -962,7 +1010,7 @@ public class GameHUD : MonoBehaviour
         m_ListPanel.SetAlpha(a);
         m_ListBorder.SetAlpha(a);
 
-        float badgeX = tasksWidth * 0.5f - Pad - BadgeSize * 0.5f;
+        float badgeX = BadgeX;
         foreach (var o in m_Objectives)
         {
             o.y = Mathf.Lerp(o.y, o.targetY, k);
@@ -973,7 +1021,7 @@ public class GameHUD : MonoBehaviour
             o.number.color = nc;
             if (o.flying)
                 continue;
-            o.text.transform.localPosition = new Vector3(TaskTextRight, o.y, -0.001f);
+            o.text.transform.localPosition = new Vector3(TaskTextStart, o.y, -0.001f);
             var c = o.done ? completedColor : taskColor;
             c.a = a * o.alpha;
             o.text.color = c;
@@ -987,11 +1035,11 @@ public class GameHUD : MonoBehaviour
         text.transform.SetParent(m_Tasks, false);
         text.transform.localRotation = Quaternion.identity;
         text.transform.localScale = Vector3.one;
-        text.rectTransform.pivot = new Vector2(1f, 1f);
+        text.rectTransform.pivot = new Vector2(Rtl ? 1f : 0f, 1f);
         text.rectTransform.sizeDelta = new Vector2(TaskTextWidth, o.textHeight + 0.01f);
-        text.alignment = TextAlignmentOptions.TopRight;
+        text.alignment = Rtl ? TextAlignmentOptions.TopRight : TextAlignmentOptions.TopLeft;
         text.fontSize = taskFontSize;
-        text.transform.localPosition = new Vector3(TaskTextRight, o.y, -0.001f);
+        text.transform.localPosition = new Vector3(TaskTextStart, o.y, -0.001f);
         o.flying = false;
     }
 
@@ -1034,8 +1082,8 @@ public class GameHUD : MonoBehaviour
         {
             float k = Mathf.SmoothStep(0f, 1f, t / flight);
             // The row may still be moving (other tasks added/removed): aim at where it is now.
-            var rowTopRight = m_Tasks.localPosition + m_Tasks.localRotation * new Vector3(TaskTextRight, o.y, -0.001f);
-            var endCentre = rowTopRight + m_Tasks.localRotation * new Vector3(-end.x * 0.5f, -end.y * 0.5f, 0f);
+            var rowStart = m_Tasks.localPosition + m_Tasks.localRotation * new Vector3(TaskTextStart, o.y, -0.001f);
+            var endCentre = rowStart + m_Tasks.localRotation * new Vector3((Rtl ? -0.5f : 0.5f) * end.x, -end.y * 0.5f, 0f);
             text.transform.localPosition = Vector3.Lerp(startPos, endCentre, k);
             text.transform.localRotation = Quaternion.Slerp(startRot, m_Tasks.localRotation, k);
             text.fontSize = Mathf.Lerp(announceFontSize, taskFontSize, k);
