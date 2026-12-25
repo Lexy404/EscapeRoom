@@ -75,6 +75,14 @@ To connect Claude Code in VS Code to the Unity Editor (MCP for Unity), follow [D
 - Fonts, SIL Open Font License (license texts next to each font in `Assets/Fonts/`): PT Sans and PT Serif
   (ParaType), Marck Script, Bad Script, Ruslan Display, Great Vibes, Kaushan Script, Pirata One.
 
+### Room 4 (the Basilisk's lair, in progress)
+
+Room 4 was started by **semich8** (the Basilisk room in `Assets/SnakeRoom/`). Its code is switched off
+for now (`SnakeRoom.asmdef` needs the define `SNAKE_ROOM_ON`) until it is joined to the main scene.
+
+- Slytherin statue (*The Stone Oracle*): generated with Meshy AI, CC BY 4.0 (`Assets/SnakeRoom/Models/SlytherinStatue/CREDITS.txt`).
+- Font Creepster, SIL Open Font License (`Assets/SnakeRoom/Resources/SnakeRoomFonts/OFL-Creepster.txt`).
+
 ### Room 3 (the hall of spirits)
 
 Room 3 was started by **Hadas** (the prophecy puzzle, the orbs and the first layout) and rebuilt by Aleksandr.

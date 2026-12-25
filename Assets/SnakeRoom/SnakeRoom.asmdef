@@ -1,0 +1,16 @@
+{
+    "name": "SnakeRoom",
+    "rootNamespace": "",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "SNAKE_ROOM_ON"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

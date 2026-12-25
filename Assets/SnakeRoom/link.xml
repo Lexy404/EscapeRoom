@@ -1,0 +1,13 @@
+<linker>
+  <!-- keeps the members that the room reads by name (reflection) from being stripped away in an IL2CPP build -->
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="Wand" preserve="all"/>
+    <type fullname="Spell" preserve="all"/>
+    <type fullname="SpellBook" preserve="all"/>
+    <type fullname="Room2Story" preserve="all"/>
+    <type fullname="SerpentDoor" preserve="all"/>
+    <type fullname="SnakeRoomIncendio" preserve="all"/>
+    <type fullname="SnakeRoomAguamenti" preserve="all"/>
+    <type fullname="SnakeRoomGlacius" preserve="all"/>
+  </assembly>
+</linker>
