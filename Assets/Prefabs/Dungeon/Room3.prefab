@@ -324,6 +324,9 @@ MonoBehaviour:
   visionMaterial: {fileID: 2100000, guid: 310077d2c3c7b4a2cac4ede72f575ee9, type: 2}
   pictureSize: 0.17
   mirrorResolution: 256
+  mirrorAngle: 0
+  mirrorDistance: 0.45
+  mirrorHeight: 0.15
 --- !u!1 &81478666570740866
 GameObject:
   m_ObjectHideFlags: 0
@@ -2939,7 +2942,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &8667966190582272161
 Transform:
   m_ObjectHideFlags: 0
@@ -3259,7 +3262,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &7663219750743555304
 Transform:
   m_ObjectHideFlags: 0
@@ -3442,6 +3445,9 @@ MonoBehaviour:
   visionMaterial: {fileID: 2100000, guid: 310077d2c3c7b4a2cac4ede72f575ee9, type: 2}
   pictureSize: 0.17
   mirrorResolution: 256
+  mirrorAngle: 0
+  mirrorDistance: 0.45
+  mirrorHeight: 0.15
 --- !u!1 &905525155686556753
 GameObject:
   m_ObjectHideFlags: 0
@@ -11483,6 +11489,9 @@ MonoBehaviour:
   visionMaterial: {fileID: 2100000, guid: 310077d2c3c7b4a2cac4ede72f575ee9, type: 2}
   pictureSize: 0.17
   mirrorResolution: 256
+  mirrorAngle: 0
+  mirrorDistance: 0.45
+  mirrorHeight: 0.15
 --- !u!1 &1483327928711586595
 GameObject:
   m_ObjectHideFlags: 0
@@ -17778,6 +17787,9 @@ MonoBehaviour:
   visionMaterial: {fileID: 2100000, guid: 310077d2c3c7b4a2cac4ede72f575ee9, type: 2}
   pictureSize: 0.17
   mirrorResolution: 256
+  mirrorAngle: 0
+  mirrorDistance: 0.45
+  mirrorHeight: 0.15
 --- !u!1 &2203543585632976971
 GameObject:
   m_ObjectHideFlags: 0
@@ -23558,6 +23570,9 @@ MonoBehaviour:
   visionMaterial: {fileID: 2100000, guid: 310077d2c3c7b4a2cac4ede72f575ee9, type: 2}
   pictureSize: 0.17
   mirrorResolution: 256
+  mirrorAngle: 0
+  mirrorDistance: 0.45
+  mirrorHeight: 0.15
 --- !u!1 &3731976373415819772
 GameObject:
   m_ObjectHideFlags: 0
@@ -32975,6 +32990,8 @@ MonoBehaviour:
   hall:
     m_Center: {x: 0, y: 7.6, z: 20.6}
     m_Extent: {x: 6.8, y: 7.6, z: 19.4}
+  startLine: 7.3
+  firstPillar: {fileID: 0}
   fly:
     m_Center: {x: 0, y: 7.6, z: 20}
     m_Extent: {x: 6.2, y: 6.4, z: 19}
@@ -33007,6 +33024,7 @@ MonoBehaviour:
   fainting: "\u05D0\u05D9\u05DF \u05DC\u05D9 \u05D9\u05D5\u05EA\u05E8 \u05DB\u05D5\u05D7..."
   cameTo: "\u05D4\u05EA\u05E2\u05D5\u05E8\u05E8\u05EA\u05D9 \u05D1\u05DB\u05E0\u05D9\u05E1\u05D4... \u05D4\u05E8\u05D5\u05D7\u05D5\u05EA \u05D7\u05D6\u05E8\u05D5 \u05D0\u05DC \u05D4\u05DE\u05E2\u05D2\u05DC\u05D9\u05DD. \u05D4\u05E4\u05E2\u05DD \u05D0\u05D4\u05D9\u05D4 \u05DE\u05D4\u05D9\u05E8 \u05D9\u05D5\u05EA\u05E8."
   thoughtSeconds: 4.5
+  ashHintAfter: 30
 --- !u!114 &1224537007032519388
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -41560,6 +41578,9 @@ MonoBehaviour:
   visionMaterial: {fileID: 2100000, guid: 310077d2c3c7b4a2cac4ede72f575ee9, type: 2}
   pictureSize: 0.17
   mirrorResolution: 256
+  mirrorAngle: 0
+  mirrorDistance: 0.45
+  mirrorHeight: 0.15
 --- !u!1 &6337219348840691753
 GameObject:
   m_ObjectHideFlags: 0
@@ -50054,7 +50075,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &3472589276794123108
 Transform:
   m_ObjectHideFlags: 0
@@ -50292,6 +50313,9 @@ MonoBehaviour:
   visionMaterial: {fileID: 2100000, guid: 310077d2c3c7b4a2cac4ede72f575ee9, type: 2}
   pictureSize: 0.17
   mirrorResolution: 256
+  mirrorAngle: 0
+  mirrorDistance: 0.45
+  mirrorHeight: 0.15
 --- !u!1 &7354238771651645226
 GameObject:
   m_ObjectHideFlags: 0
@@ -53455,6 +53479,9 @@ MonoBehaviour:
   visionMaterial: {fileID: 2100000, guid: 310077d2c3c7b4a2cac4ede72f575ee9, type: 2}
   pictureSize: 0.17
   mirrorResolution: 256
+  mirrorAngle: 0
+  mirrorDistance: 0.45
+  mirrorHeight: 0.15
 --- !u!1 &8080957731764637485
 GameObject:
   m_ObjectHideFlags: 0
@@ -57482,6 +57509,9 @@ MonoBehaviour:
   visionMaterial: {fileID: 2100000, guid: 310077d2c3c7b4a2cac4ede72f575ee9, type: 2}
   pictureSize: 0.17
   mirrorResolution: 256
+  mirrorAngle: 0
+  mirrorDistance: 0.45
+  mirrorHeight: 0.15
 --- !u!1 &8795320093973427641
 GameObject:
   m_ObjectHideFlags: 0
@@ -61132,6 +61162,10 @@ PrefabInstance:
     - target: {fileID: 1483893334580674986, guid: 385069114a8b0844aad021823442e2ae, type: 3}
       propertyPath: m_Name
       value: SpellBookLectern_Aguamenti
+      objectReference: {fileID: 0}
+    - target: {fileID: 1483893334580674986, guid: 385069114a8b0844aad021823442e2ae, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

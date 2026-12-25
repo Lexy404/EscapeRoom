@@ -92,6 +92,9 @@ crashlytics-build.properties
 
 # Downloaded models (CGTrader) and files made from them: their license does not allow publishing the files.
 # Teammates get them as EscapeRoom_models.zip (see README)
-/[Aa]ssets/Art/Dungeon/Models/
+/[Aa]ssets/Art/Dungeon/Models/*
+# ...but the Meshy AI cocoon (CC BY 4.0) may be published
+!/[Aa]ssets/Art/Dungeon/Models/CocoonCorpse/
+!/[Aa]ssets/Art/Dungeon/Models/CocoonCorpse.meta
 /[Aa]ssets/Art/Dungeon/Models.meta
 /[Aa]ssets/Art/Dungeon/Meshes/BasementDoor_Leaf_*

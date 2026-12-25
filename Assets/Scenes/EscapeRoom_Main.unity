@@ -20,7 +20,7 @@ RenderSettings:
   m_FogDensity: 0.1
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.3, g: 0.34, b: 0.45, a: 1}
+  m_AmbientSkyColor: {r: 0.32, g: 0.27, b: 0.22, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
   m_AmbientIntensity: 1
@@ -942,6 +942,7 @@ GameObject:
   - component: {fileID: 800650866}
   - component: {fileID: 800650867}
   - component: {fileID: 800650868}
+  - component: {fileID: 800650869}
   m_Layer: 0
   m_Name: Dungeon_Zone
   m_TagString: Untagged
@@ -968,6 +969,7 @@ Transform:
   - {fileID: 594133394}
   - {fileID: 2521301300558800767}
   - {fileID: 1432468076}
+  - {fileID: 1709801242182137022}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &800650866
@@ -1026,6 +1028,40 @@ MonoBehaviour:
   - m_Center: {x: 0, y: 1.7, z: 30.2}
     m_Extent: {x: 1, y: 1.7, z: 0}
   margin: 0.15
+--- !u!114 &800650869
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 800650864}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c4f1650b0be34fbe959bae70114779b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoomCulling
+  rules:
+  - room: {fileID: 6017904706274376619}
+    mode: 0
+    awake:
+      m_Center: {x: 0, y: 0, z: -31}
+      m_Extent: {x: 200, y: 200, z: 69}
+  - room: {fileID: 2521301300558800768}
+    mode: 0
+    awake:
+      m_Center: {x: 0, y: 0, z: -14.5}
+      m_Extent: {x: 200, y: 200, z: 85.5}
+  - room: {fileID: 1432468077}
+    mode: 1
+    awake:
+      m_Center: {x: -97.75, y: 0, z: -7}
+      m_Extent: {x: 102.25, y: 200, z: 93}
+  - room: {fileID: 1709801242182137023}
+    mode: 0
+    awake:
+      m_Center: {x: 0, y: 0, z: 232}
+      m_Extent: {x: 200, y: 200, z: 168}
+  margin: 1.5
 --- !u!1 &816342704
 GameObject:
   m_ObjectHideFlags: 0
@@ -1195,6 +1231,7 @@ MonoBehaviour:
   startInDungeon: 0
   devStartPoint: {fileID: 594133394}
   devLearn: {fileID: 6017904706274376617}
+  devStartPart: 0
   rumbleThought: "\u05DE\u05D4 \u05D6\u05D4 \u05D4\u05E8\u05E2\u05E9 \u05D4\u05D6\u05D4?"
   fallScream: "\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0\u05D0!!!"
   screamDelay: 0.4
@@ -1952,6 +1989,7 @@ MonoBehaviour:
   prophecyLock: {fileID: 989950855}
   spirits: {fileID: 989950854}
   room3End: {x: 0, y: 0, z: 68.4}
+  tunnelStart: {x: 0, y: 0, z: 72.2}
   holdSeconds: 2
   distance: 1.2
   radius: 0.09
@@ -2523,7 +2561,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2243020122894124685, guid: e4f332aea9a46b34bab01d9d6d17f588, type: 3}
       propertyPath: m_SizeDelta.x
-      value: 39.07
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2243020122894124685, guid: e4f332aea9a46b34bab01d9d6d17f588, type: 3}
       propertyPath: m_AnchoredPosition.x
@@ -2583,7 +2621,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7434851320941268098, guid: e4f332aea9a46b34bab01d9d6d17f588, type: 3}
       propertyPath: m_SizeDelta.x
-      value: 0
+      value: 32.34
       objectReference: {fileID: 0}
     - target: {fileID: 7434851320941268098, guid: e4f332aea9a46b34bab01d9d6d17f588, type: 3}
       propertyPath: m_AnchoredPosition.x
@@ -2619,7 +2657,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7434851321834335947, guid: e4f332aea9a46b34bab01d9d6d17f588, type: 3}
       propertyPath: m_SizeDelta.x
-      value: 34.8
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7434851321834335947, guid: e4f332aea9a46b34bab01d9d6d17f588, type: 3}
       propertyPath: m_AnchoredPosition.x
@@ -2675,7 +2713,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7434851322872225859, guid: e4f332aea9a46b34bab01d9d6d17f588, type: 3}
       propertyPath: m_SizeDelta.x
-      value: 0
+      value: 35.73
       objectReference: {fileID: 0}
     - target: {fileID: 7434851322872225859, guid: e4f332aea9a46b34bab01d9d6d17f588, type: 3}
       propertyPath: m_AnchoredPosition.x
@@ -3390,6 +3428,73 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2005277187}
   m_Mesh: {fileID: 4300000, guid: 79b708575ed1c4661894b88ede0213ef, type: 2}
+--- !u!1001 &1709801242182137021
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 800650865}
+    m_Modifications:
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8798323184517172337, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+      propertyPath: m_Name
+      value: SpiderTunnel
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+--- !u!4 &1709801242182137022 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 785868444135297229, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+  m_PrefabInstance: {fileID: 1709801242182137021}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &1709801242182137023 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8798323184517172337, guid: 18e7be7e2e2b241b1b3c7bce3db74db5, type: 3}
+  m_PrefabInstance: {fileID: 1709801242182137021}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &2521301300558800766
 PrefabInstance:
   m_ObjectHideFlags: 0

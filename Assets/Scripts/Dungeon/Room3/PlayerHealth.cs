@@ -64,6 +64,16 @@ public class PlayerHealth : MonoBehaviour
             GameHUD.Instance.SetHealth(1f);
     }
 
+    /// <summary>Some health back (not past full, not when dead).</summary>
+    public void Heal(float amount)
+    {
+        if (m_Dead || amount <= 0f)
+            return;
+        m_Health = Mathf.Min(maxHealth, m_Health + amount);
+        if (GameHUD.Instance != null)
+            GameHUD.Instance.SetHealth(Fraction);
+    }
+
     /// <summary>A blow (or, for Burning, a moment in the fire: amount per second times the frame). True if it counted.</summary>
     public bool Hurt(float amount, Blow blow)
     {

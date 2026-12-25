@@ -83,6 +83,14 @@ for now (`SnakeRoom.asmdef` needs the define `SNAKE_ROOM_ON`) until it is joined
 - Slytherin statue (*The Stone Oracle*): generated with Meshy AI, CC BY 4.0 (`Assets/SnakeRoom/Models/SlytherinStatue/CREDITS.txt`).
 - Font Creepster, SIL Open Font License (`Assets/SnakeRoom/Resources/SnakeRoomFonts/OFL-Creepster.txt`).
 
+### The spider tunnel (between rooms 3 and 4)
+
+- Spider model with its animations (`Assets/Art/Dungeon/Spider/`): found online, author unknown.
+- Cocoons with a body (`Assets/Art/Dungeon/Models/CocoonCorpse/`): generated with Meshy AI, CC BY 4.0.
+- Egg burst (`Assets/Audio/Dungeon/SpiderTunnel/SFX_EggBurst.wav`): cut and mixed from two Pixabay sound effects.
+- Everything else in the tunnel (rock, webs, eggs, stalactites, fungi, glow and the spider sounds) is made by its
+  builder and scripts; the textures are painted by the scripts in `tools/spider/`.
+
 ### Room 3 (the hall of spirits)
 
 Room 3 was started by **Hadas** (the prophecy puzzle, the orbs and the first layout) and rebuilt by Aleksandr.

@@ -292,6 +292,10 @@ public class HallSpirits : MonoBehaviour
 
     void OnPlayerDied()
     {
+        // the health bar is shared (the spider nest uses it too): only a death in this hall is ours
+        var cam = Camera.main;
+        if (cam == null || !hall.Contains(Room.InverseTransformPoint(cam.transform.position)))
+            return;
         if (!m_Fainting)
             StartCoroutine(Faint());
     }

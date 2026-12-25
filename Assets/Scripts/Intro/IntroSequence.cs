@@ -92,6 +92,13 @@ public class IntroSequence : MonoBehaviour
     [SerializeField] private Transform devStartPoint;
     [Tooltip("DEV ONLY, with startInDungeon: this book opens by itself, so its spell is known. Empty = none.")]
     [SerializeField] private SpellBook devLearn;
+    [Tooltip("DEV ONLY: start right in this part, the ones before solved (as the menu's replay does): 2, 3 = that room, 4 = the spider tunnel behind room 3's door. 0 = the real game. Turn off for the real game!")]
+    [SerializeField] private int devStartPart;
+
+    static bool s_DevStartUsed;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetDevStart() => s_DevStartUsed = false;
 
     [Header("Fall thoughts (HUD)")]
     [Tooltip("When the rumble under the feet starts; replaced by the scream.")]
@@ -155,6 +162,10 @@ public class IntroSequence : MonoBehaviour
 
     void Awake()
     {
+        // the dev start acts once per run, like a replay; a later replay from the menu works as usual
+        if (devStartPart > 0 && !s_DevStartUsed && RoomSkipper.ReplayRoom == 0)
+            RoomSkipper.ReplayRoom = devStartPart;
+        s_DevStartUsed = true;
         // Before any Start: a disabled slideshow never starts playing.
         if ((startInDungeon || RoomSkipper.ReplayRoom > 0) && slideshow != null)
             slideshow.enabled = false;

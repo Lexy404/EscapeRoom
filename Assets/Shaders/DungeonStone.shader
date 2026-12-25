@@ -4,6 +4,8 @@
 // keeps square stone blocks of _TileSize metres. So anyone can add or resize walls in the editor without
 // touching UVs, and the texture stays put when the whole dungeon is moved or rotated.
 // _UseMeshUV = 1 uses the mesh's own UVs instead (custom meshes such as the carved serpent).
+// _Triplanar = 1 blends three projections in the dungeon's space by the surface's direction, for the albedo and the
+// grime (uneven cave rock such as the spider tunnel: no seams or streaks where the surface turns). Costs 6 samples.
 // _DungeonSpace = 1 projects in the dungeon's space instead of the object's (the global matrix
 // _DungeonWorldToLocal, set by DungeonSpace.cs on Dungeon_Zone): walls made of several boxes then share one
 // continuous masonry, joints line up across them.
@@ -34,6 +36,7 @@ Shader "EscapeRoom/DungeonStone"
         _EmissionMap ("Glow map (uses the same UVs as the albedo)", 2D) = "black" {}
         _EmissionStrength ("Glow map strength", Float) = 0
         [Toggle] _DungeonSpace ("Box projection in the dungeon's space (continuous masonry)", Float) = 0
+        [Toggle] _Triplanar ("Triplanar in the dungeon's space (caves: no seams or streaks on uneven rock)", Float) = 0
         _Gloss ("Gloss (wand light highlight)", Range(0, 2)) = 0
         _GlossPower ("Gloss sharpness", Range(2, 128)) = 24
         [Toggle] _GlossMask ("Gloss from the albedo alpha", Float) = 0
@@ -104,6 +107,7 @@ Shader "EscapeRoom/DungeonStone"
             half _DustFilm;
             half4 _DustColor;
             float _Abyss;
+            half _Triplanar;
         CBUFFER_END
         float4x4 _DungeonWorldToLocal;
         ENDHLSL
@@ -184,11 +188,9 @@ Shader "EscapeRoom/DungeonStone"
                 return float3(uv.xy / max(_GrimeTile, 0.01) + float2(0.37, 0.0) * round(uv.z * 5.0), p.y);
             }
 
-            // patch = a patch of glowing moss (0..1): more of it grows there; glow = its light.
-            half3 Grime(half3 albedo, float3 grimeUV, half patch, out half3 glow)
+            half3 GrimeFrom(half3 albedo, half4 grime, float height, half patch, out half3 glow)
             {
-                half4 grime = SAMPLE_TEXTURE2D(_GrimeMap, sampler_GrimeMap, grimeUV.xy);
-                half cut = 0.95 - 0.55 * _MossLevel - 0.3 * _MossLow * saturate(1.0 - grimeUV.z * 0.8) - 0.2 * patch;
+                half cut = 0.95 - 0.55 * _MossLevel - 0.3 * _MossLow * saturate(1.0 - height * 0.8) - 0.2 * patch;
                 half moss = smoothstep(cut - 0.05, cut + 0.06, grime.b) * _GrimeStrength;
                 half detail = grime.a * 2.0;
                 half3 c = lerp(albedo, albedo * _DirtColor.rgb, grime.g * _GrimeStrength);
@@ -200,6 +202,28 @@ Shader "EscapeRoom/DungeonStone"
                 half tips = saturate(grime.a * 2.2 - 0.6);
                 glow = _MossGlow.rgb * (moss * smoothstep(0.25, 1.0, patch * (0.35 + 1.3 * grime.b)) * (0.08 + 0.92 * tips * tips));
                 return lerp(c, green, moss * 0.94);
+            }
+
+            // Triplanar weights in the dungeon's space: sharp, so mostly one projection shows and the blend zones stay narrow.
+            float3 TriWeights(float3 normalWS)
+            {
+                float3 n = abs(mul((float3x3)_DungeonWorldToLocal, normalWS));
+                float3 w = n * n * n * n;
+                return w / (w.x + w.y + w.z);
+            }
+
+            half4 Triplanar(TEXTURE2D_PARAM(tex, smp), float3 p, float3 w, float tile)
+            {
+                p /= max(tile, 0.01);
+                return SAMPLE_TEXTURE2D(tex, smp, p.zy) * w.x + SAMPLE_TEXTURE2D(tex, smp, p.xz + 0.31) * w.y
+                    + SAMPLE_TEXTURE2D(tex, smp, p.xy + 0.67) * w.z;
+            }
+
+            // patch = a patch of glowing moss (0..1): more of it grows there; glow = its light.
+            half3 Grime(half3 albedo, float3 grimeUV, half patch, out half3 glow)
+            {
+                half4 grime = SAMPLE_TEXTURE2D(_GrimeMap, sampler_GrimeMap, grimeUV.xy);
+                return GrimeFrom(albedo, grime, grimeUV.z, patch, glow);
             }
 
             // Normal map without mesh tangents: the tangent frame comes from how position and UV change on screen.
@@ -247,7 +271,17 @@ Shader "EscapeRoom/DungeonStone"
             half4 frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
+                half4 albedo;
+                half4 triGrime = 0.5;
+                if (_Triplanar > 0.5)
+                {
+                    float3 p = mul(_DungeonWorldToLocal, float4(input.positionWS, 1.0)).xyz;
+                    float3 w = TriWeights(normalize(input.normalWS));
+                    albedo = Triplanar(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), p, w, _TileSize) * _BaseColor;
+                    triGrime = Triplanar(TEXTURE2D_ARGS(_GrimeMap, sampler_GrimeMap), p * 1.0 + 3.7, w, _GrimeTile);
+                }
+                else
+                    albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
                 if (_WearStrength > 0.001)
                 {
                     half2 wear = SAMPLE_TEXTURE2D(_WearMap, sampler_WearMap, input.wearUV).rg * _WearStrength;
@@ -260,13 +294,14 @@ Shader "EscapeRoom/DungeonStone"
                     half patch = 0.0;
                     if (_MossGlow.a > 0.0 && _NextGlowLevel > 0.0)
                         patch = GlowMap(input.positionWS).a;
-                    albedo.rgb = Grime(albedo.rgb, input.grimeUV, patch, mossGlow);
+                    albedo.rgb = _Triplanar > 0.5 ? GrimeFrom(albedo.rgb, triGrime, input.grimeUV.z, patch, mossGlow)
+                        : Grime(albedo.rgb, input.grimeUV, patch, mossGlow);
                 }
                 half3 normalWS = normalize(input.normalWS);
                 half dust = 0.0;
                 if (_Dust > 0.001)
                 {
-                    half2 patches = SAMPLE_TEXTURE2D(_GrimeMap, sampler_GrimeMap, input.grimeUV.xy).ga;
+                    half2 patches = _Triplanar > 0.5 ? triGrime.ga : SAMPLE_TEXTURE2D(_GrimeMap, sampler_GrimeMap, input.grimeUV.xy).ga;
                     half up = normalWS.y;
                     half lies = (_DustFlat > 0.5 ? smoothstep(0.94, 0.98, up) : smoothstep(0.35, 0.95, up)) * (1.0 - 0.8 * patches.x) * lerp(0.55, 1.2, patches.y) + (_DustFlat > 0.5 ? 0.0 : 0.08 * saturate(up + 0.6));
                     lies += _DustFilm * (1.0 - 0.6 * patches.x) * lerp(0.5, 1.3, patches.y);

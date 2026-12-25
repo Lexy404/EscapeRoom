@@ -46,6 +46,10 @@ public class RoomSkipper : MonoBehaviour
     [Tooltip("Before the north door (dungeon space).")]
     [SerializeField] private Vector3 room3End = new Vector3(0f, 0f, 68.4f);
 
+    [Header("Spider tunnel")]
+    [Tooltip("Just inside the tunnel behind room 3's north door (dungeon space).")]
+    [SerializeField] private Vector3 tunnelStart = new Vector3(0f, 0f, 72.2f);
+
     [Header("Look")]
     [SerializeField] private float holdSeconds = 2f;
     [SerializeField] private float distance = 1.2f;
@@ -67,7 +71,8 @@ public class RoomSkipper : MonoBehaviour
     float m_Held, m_Alpha, m_Flash;
     bool m_Busy, m_NeedRelease;
 
-    /// <summary>The room to play again after the scene is loaded once more (0: none). Kept over the reload.</summary>
+    /// <summary>The room to play again after the scene is loaded once more (0: none; 4: the spider tunnel, only from
+    /// IntroSequence's dev start). Kept over the reload.</summary>
     public static int ReplayRoom;
 
     /// <summary>0 in the opening (pictures, forest), else the room the player is in (1..3).</summary>
@@ -226,6 +231,12 @@ public class RoomSkipper : MonoBehaviour
         {
             SolveRoom2();
             point = dungeon.TransformPoint(room3Start);
+            forward = dungeon.forward;
+        }
+        if (ReplayRoom >= 4)
+        {
+            SolveRoom3();
+            point = dungeon.TransformPoint(tunnelStart);
             forward = dungeon.forward;
         }
         if (ReplayRoom >= 2 && GameHUD.Instance != null)
