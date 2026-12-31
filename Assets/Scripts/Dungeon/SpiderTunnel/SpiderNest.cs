@@ -24,6 +24,9 @@ public class SpiderNest : MonoBehaviour
     /// <summary>No more eggs burst while set (the player fainted; SpiderSwarm lets it go when they come back in).</summary>
     public bool Paused { get; set; }
 
+    /// <summary>Every chosen egg has burst.</summary>
+    public bool Finished { get; private set; }
+
     public void Setup(SpiderEgg[] order, Vector2 middle, Vector2 size)
     {
         eggs = order;
@@ -42,6 +45,17 @@ public class SpiderNest : MonoBehaviour
         var e = new Vector2((head.x - center.x) / radii.x, (head.z - center.y) / radii.y);
         if (e.magnitude < trigger)
             Begin();
+    }
+
+    /// <summary>Skipping the cave: every chosen egg lies burst already, none hatches.</summary>
+    public void SkipNow()
+    {
+        m_Started = true;
+        StopAllCoroutines();
+        foreach (var e in eggs)
+            if (e != null)
+                e.Spent();
+        Finished = true;
     }
 
     /// <summary>Starts the hatching now (also for tests).</summary>
@@ -67,7 +81,9 @@ public class SpiderNest : MonoBehaviour
                     eggs[k].Burst();
                     yield return new WaitForSeconds(Random.Range(0.15f, 0.5f)); // not quite together
                 }
-            yield return new WaitForSeconds(interval);
+            if (i + perWave < eggs.Length)
+                yield return new WaitForSeconds(interval);
         }
+        Finished = true;
     }
 }

@@ -62,6 +62,21 @@ public class SpiderEgg : MonoBehaviour
             Burst();
     }
 
+    /// <summary>Bursts on its own when the player comes close.</summary>
+    public bool Proximity => proximity;
+
+    /// <summary>Skipping the cave: lies burst already, quietly, nothing comes out.</summary>
+    public void Spent()
+    {
+        if (m_Started)
+            return;
+        m_Started = true;
+        IsBurst = true;
+        whole.enabled = false;
+        if (shell != null)
+            shell.SetActive(true);
+    }
+
     /// <summary>Makes it twitch and burst now (also for tests).</summary>
     public void Burst()
     {
@@ -95,8 +110,7 @@ public class SpiderEgg : MonoBehaviour
         if (shell != null)
             shell.SetActive(true);
         Spray();
-        if (burstClip == null)
-            Sound(SpiderSounds.EggBurst((int)m_Phase), pitch);
+
         Hatched?.Invoke(this);
         if (splat != null)
         {

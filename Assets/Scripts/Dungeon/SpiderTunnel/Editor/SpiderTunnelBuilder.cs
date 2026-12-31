@@ -109,6 +109,9 @@ public static class SpiderTunnelBuilder
         float hy = Mathf.Clamp(q.y, 7.5f, 13f);
         float hollow = new Vector3(q.x - s_Hollow.x, q.y - hy, q.z - s_Hollow.z).magnitude - 1.75f;
         d = SMin(d, hollow, 1.0f);
+        // the passage behind the cracked wall (shut by the queen's wall until she rams it open)
+        if (s_BreachOn)
+            d = SMin(d, BreachDist(q), 0.6f);
         // rock pillars in the lair to hide behind
         foreach (var pl in s_Pillars)
         {
@@ -172,7 +175,7 @@ public static class SpiderTunnelBuilder
     static Mesh[] BuildRock(out int tris)
     {
         var min = new Vector3(-20.2f, -0.7f, 69.88f);
-        var max = new Vector3(15.8f, 15.6f, 125.4f);
+        var max = new Vector3(15.8f, 15.6f, 132f);
         int nx = Mathf.CeilToInt((max.x - min.x) / Cell) + 1, ny = Mathf.CeilToInt((max.y - min.y) / Cell) + 1, nz = Mathf.CeilToInt((max.z - min.z) / Cell) + 1;
         var f = new float[nx, ny, nz];
         for (int i = 0; i < nx; i++)
@@ -1865,6 +1868,7 @@ public static class SpiderTunnelBuilder
     public static string Build()
     {
         Layout();
+        ComputeBreach();
         Folder(MeshDir); Folder(MatDir);
         var log = new System.Text.StringBuilder();
 
@@ -2200,12 +2204,14 @@ public static class SpiderTunnelBuilder
         }
         path.Add(new Vector3(-6.5f, 3.8f, 102f)); path.Add(new Vector3(-8.5f, 3.8f, 121f));
         var tunnelLight = root.AddComponent<TunnelLight>();
-        tunnelLight.Setup(path.ToArray(), new Bounds(new Vector3(-2.2f, 7f, 97.6f), new Vector3(36f, 17f, 55f)), 70.45f);
+        tunnelLight.Setup(path.ToArray(), new Bounds(new Vector3(-2.2f, 7f, 101f), new Vector3(36f, 17f, 62f)), 70.45f);
 
         // ---- the nest is lit from the cracks of its far wall (room 4's warm light behind it): no Lumos in the fight
         var warm = new Color(1f, 0.62f, 0.32f);
         Vector3 crackAt, crackN;
-        BuildLightCrack(root.transform, warm, out crackAt, out crackN);
+        s_BreachOn = false; // the crack lies on the old wall's face: the slab takes that face
+        var crackedWall = BuildLightCrack(root.transform, warm, out crackAt, out crackN);
+        s_BreachOn = true;
         // it begins at the lair's mouth and takes over within 5 m, so it never switches on with a jump
         var mouth = new Vector3(L3.p.x, 2f, L3.p.y);
         var into = new Vector3(s_Lair.x - L3.p.x, 0f, s_Lair.z - L3.p.y).normalized;
@@ -2216,6 +2222,37 @@ public static class SpiderTunnelBuilder
         var nestGlow = BuildSideGlow(root.transform, mossMat, out glowBox);
         tunnelLight.SetNestGlow(nestGlow, glowBox, 2f); // the fungi's light on the walls, twice as strong
         log.AppendLine("crack at " + crackAt.ToString("F1"));
+
+        // ---- stage 3: the queen's wall, rocks to fling at her, the queen
+        var queenWall = BuildBreachSlab(root.transform, rockMat, AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/M_LightCrack.mat"), crackedWall);
+        log.AppendLine("lift rocks " + BuildLiftRocks(root.transform, rockMat, queenWall));
+        EnsureGlacius(log);
+        var queen = AddQueen(root, zone, queenWall, log);
+        var swarmSo = new SerializedObject(root.GetComponent<SpiderSwarm>());
+        swarmSo.FindProperty("queen").objectReferenceValue = queen;
+        swarmSo.FindProperty("queenHome").vector3Value = queen.transform.localPosition;
+        swarmSo.FindProperty("hollowTop").vector3Value = new Vector3(s_Hollow.x, 12.5f, s_Hollow.z);
+        // the recorded spider sounds (steps, attack shrieks, the long shriek)
+        const string sfx = "Assets/Audio/Dungeon/SpiderTunnel/";
+        swarmSo.FindProperty("walkLoop").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(sfx + "SFX_SpiderWalk.wav");
+        swarmSo.FindProperty("screech").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(sfx + "SFX_SpiderScreech.wav");
+        var pa = swarmSo.FindProperty("attacks");
+        pa.arraySize = 2;
+        pa.GetArrayElementAtIndex(0).objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(sfx + "SFX_SpiderAttack_1.wav");
+        pa.GetArrayElementAtIndex(1).objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(sfx + "SFX_SpiderAttack_2.wav");
+        swarmSo.FindProperty("webHit").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(sfx + "SFX_WebHit.wav");
+        swarmSo.FindProperty("queenAppear").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(sfx + "SFX_QueenAppear.wav");
+        // the cave's air and music (the user's Pixabay downloads)
+        var music = root.GetComponent<CaveMusic>();
+        if (music == null)
+            music = root.AddComponent<CaveMusic>();
+        var mso = new SerializedObject(music);
+        mso.FindProperty("air").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Music/Music_Cave_Air_freesound_Pixabay.mp3");
+        mso.FindProperty("enterMusic").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Music/Music_Cave_Mystical_universfield_Pixabay.mp3");
+        mso.FindProperty("battleMusic").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Music/Music_Cave_Battle_freesound_Pixabay.mp3");
+        mso.ApplyModifiedPropertiesWithoutUndo();
+        swarmSo.FindProperty("music").objectReferenceValue = music;
+        swarmSo.ApplyModifiedPropertiesWithoutUndo();
 
         // ---- rooms left behind are switched off (RoomCulling on Dungeon_Zone); boxes in dungeon space, z along the way
         var cull = zone.GetComponent<RoomCulling>();
@@ -2384,11 +2421,10 @@ public static class SpiderTunnelBuilder
         var wake = new Vector3(wakeXZ.x, 0f, wakeXZ.y);
         wake.y = March(wake + Vector3.up * 1.5f, Vector3.down, 4f).y;
         so.FindProperty("wakePoint").vector3Value = wake;
-        // caught in the loop: back at the start of the cave, just inside the mouth, facing in
-        var cave = new Vector3(NA.p.x, 0f, NA.p.y);
-        cave.y = March(cave + Vector3.up * 1.5f, Vector3.down, 4f).y;
-        so.FindProperty("caveStart").vector3Value = cave;
-        so.FindProperty("caveStartForward").vector3Value = new Vector3(N1.p.x - NA.p.x, 0f, N1.p.y - NA.p.y).normalized;
+        // caught in the loop: back where room 3 ends, before its open north door (as RoomSkipper's room3End),
+        // facing the cave
+        so.FindProperty("caveStart").vector3Value = new Vector3(0f, 0f, 68.4f);
+        so.FindProperty("caveStartForward").vector3Value = Vector3.forward;
         so.FindProperty("wakeForward").vector3Value = new Vector3(L3.p.x - L2.p.x, 0f, L3.p.y - L2.p.y).normalized;
         so.ApplyModifiedPropertiesWithoutUndo();
     }
@@ -2492,5 +2528,818 @@ public static class SpiderTunnelBuilder
         var prefab = PrefabUtility.SaveAsPrefabAsset(rootGo, StalPrefabDir + "/" + name + ".prefab");
         Object.DestroyImmediate(rootGo);
         return prefab.GetComponent<Spider>();
+    }
+
+    // ---------------------------------------------------------------- stage 3: the queen
+
+    // the breach: a short passage behind the cracked wall, shut by a slab of chunks the queen rams open
+    static bool s_BreachOn;
+    static Vector3 s_Breach, s_BreachN;
+    const float BreachRadius = 1.4f, BreachDepth = 5.5f, SlabW = 5f, SlabH = 4f, SlabV0 = -0.15f;
+
+    /// <summary>Where the crack is (as BuildLightCrack finds it, on the wall without the passage): the passage goes in
+    /// there. Then the passage is cut.</summary>
+    static void ComputeBreach()
+    {
+        s_BreachOn = false;
+        var mid = new Vector3(s_Lair.x, 2f, s_Lair.z);
+        var entry = new Vector3(L3.p.x, 2f, L3.p.y);
+        var inward = mid - entry; inward.y = 0f; inward.Normalize();
+        var dir = Quaternion.AngleAxis(13f, Vector3.up) * inward;
+        var wall = March(mid, dir, 20f);
+        var n = -Grad(wall); n.y = 0f; n.Normalize();
+        s_Breach = new Vector3(wall.x, 0f, wall.z);
+        s_BreachN = n;
+        s_BreachOn = true;
+    }
+
+    static float BreachDist(Vector3 q)
+    {
+        var a = s_Breach + s_BreachN * 0.6f + Vector3.up * 1.5f;
+        var b = s_Breach - s_BreachN * BreachDepth + Vector3.up * 1.5f;
+        var ab = b - a;
+        float t = Mathf.Clamp01(Vector3.Dot(q - a, ab) / ab.sqrMagnitude);
+        var d = q - (a + ab * t);
+        d.y *= 1.1f; // a little lower than wide
+        return d.magnitude - BreachRadius;
+    }
+
+    /// <summary>The slab that shuts the passage: its face is the old wall's own surface (so the crack lies on it), cut
+    /// into 4 x 4 uneven chunks with sunken edges; glowing seams between them for the first and the second ram.</summary>
+    static QueenWall BuildBreachSlab(Transform parent, Material rockMat, Material glowMat, GameObject crackedWall)
+    {
+        bool was = s_BreachOn;
+        s_BreachOn = false;
+        var rng = new System.Random(171);
+        System.Func<float, float, float> Rr = (a, b) => a + (float)rng.NextDouble() * (b - a);
+        var n = s_BreachN;
+        var side = Vector3.Cross(Vector3.up, n).normalized;
+        var foot = s_Breach;
+        System.Func<Vector2, Vector3> F = uv =>
+        {
+            var start = foot + side * uv.x + Vector3.up * Mathf.Max(uv.y, 0.05f) + n * 1.5f;
+            for (int k = 0; k < 10 && Field(start) > -0.05f; k++)
+                start += n * 0.5f;
+            var q = March(start, -n, 6f);
+            if (uv.y < 0.05f) q.y = uv.y;
+            return q - n * 0.015f;
+        };
+        var rot = Quaternion.LookRotation(n, Vector3.up);
+        var inv = Quaternion.Inverse(rot);
+        var center = F(new Vector2(0f, SlabH * 0.5f));
+        var wallGo = new GameObject("QueenWall");
+        wallGo.transform.SetParent(parent, false);
+        wallGo.transform.localPosition = center;
+        wallGo.transform.localRotation = rot;
+
+        const int nu = 4, nv = 4, M = 5;
+        float cw = SlabW / nu, ch = (SlabH - SlabV0) / nv;
+        var corner = new Vector2[nu + 1, nv + 1];
+        for (int i = 0; i <= nu; i++)
+            for (int j = 0; j <= nv; j++)
+            {
+                var c = new Vector2(-SlabW * 0.5f + cw * i, SlabV0 + ch * j);
+                if (i > 0 && i < nu) c.x += Rr(-0.28f, 0.28f) * cw;
+                if (j > 0 && j < nv) c.y += Rr(-0.28f, 0.28f) * ch;
+                corner[i, j] = c;
+            }
+        // which seams glow after the first ram (1) and which only after the second (2)
+        var hStage = new int[nu, nv + 1];
+        var vStage = new int[nu + 1, nv];
+        for (int i = 0; i < nu; i++) for (int j = 1; j < nv; j++) hStage[i, j] = rng.NextDouble() < 0.45 ? 1 : 2;
+        for (int i = 1; i < nu; i++) for (int j = 0; j < nv; j++) vStage[i, j] = rng.NextDouble() < 0.45 ? 1 : 2;
+
+        var chunks = new List<Transform>();
+        var cracks = new List<GameObject>();
+        var stages = new List<int>();
+        for (int i = 0; i < nu; i++)
+            for (int j = 0; j < nv; j++)
+            {
+                var c00 = corner[i, j]; var c10 = corner[i + 1, j]; var c11 = corner[i + 1, j + 1]; var c01 = corner[i, j + 1];
+                var cen = (c00 + c10 + c11 + c01) * 0.25f;
+                float shrink = 1f - 0.03f / Mathf.Min(cw, ch);
+                System.Func<float, float, Vector2> P = (s, t) =>
+                {
+                    var uv = Vector2.Lerp(Vector2.Lerp(c00, c10, s), Vector2.Lerp(c01, c11, s), t);
+                    return cen + (uv - cen) * shrink;
+                };
+                var front = new Vector3[M, M];
+                var worldCen = Vector3.zero;
+                for (int a = 0; a < M; a++)
+                    for (int b = 0; b < M; b++)
+                    {
+                        float s = a / (float)(M - 1), t = b / (float)(M - 1);
+                        var p = F(P(s, t));
+                        bool edge = a == 0 || b == 0 || a == M - 1 || b == M - 1;
+                        bool ring = !edge && (a == 1 || b == 1 || a == M - 2 || b == M - 2);
+                        p -= n * (edge ? Rr(0.035f, 0.06f) : ring ? Rr(0.005f, 0.018f) : 0f);
+                        p += n * 0.025f * Noise(p * 3.3f + new Vector3(i * 7f, j * 3f, 0f));
+                        front[a, b] = p;
+                        worldCen += p;
+                    }
+                worldCen /= M * M;
+                const float T = 1.0f;
+                var chunkCen = worldCen - n * T * 0.5f;
+                var go = new GameObject("Chunk_" + i + "_" + j);
+                go.transform.SetParent(wallGo.transform, false);
+                go.transform.localPosition = inv * (chunkCen - center);
+                System.Func<Vector3, Vector3> L = w => inv * (w - chunkCen);
+                var v = new List<Vector3>(); var tr = new List<int>();
+                System.Action<int, int, int, Vector3> tri = (x, y, z, outward) =>
+                {
+                    var nn = Vector3.Cross(v[y] - v[x], v[z] - v[x]);
+                    if (Vector3.Dot(nn, outward) >= 0f) { tr.Add(x); tr.Add(y); tr.Add(z); }
+                    else { tr.Add(x); tr.Add(z); tr.Add(y); }
+                };
+                var lOut = inv * n;
+                // front and back
+                for (int face = 0; face < 2; face++)
+                {
+                    int s0 = v.Count;
+                    for (int a = 0; a < M; a++)
+                        for (int b = 0; b < M; b++)
+                            v.Add(L(face == 0 ? front[a, b] : front[a, b] - n * T + n * 0.15f * Noise(front[a, b] * 1.7f)));
+                    var o = face == 0 ? lOut : -lOut;
+                    for (int a = 0; a < M - 1; a++)
+                        for (int b = 0; b < M - 1; b++)
+                        {
+                            int q00 = s0 + a * M + b, q10 = q00 + M, q01 = q00 + 1, q11 = q10 + 1;
+                            tri(q00, q10, q11, o); tri(q00, q11, q01, o);
+                        }
+                }
+                // sides: round the edge loop
+                var loop = new List<Vector2Int>();
+                for (int a = 0; a < M - 1; a++) loop.Add(new Vector2Int(a, 0));
+                for (int b = 0; b < M - 1; b++) loop.Add(new Vector2Int(M - 1, b));
+                for (int a = M - 1; a > 0; a--) loop.Add(new Vector2Int(a, M - 1));
+                for (int b = M - 1; b > 0; b--) loop.Add(new Vector2Int(0, b));
+                var lc = L(chunkCen);
+                for (int k = 0; k < loop.Count; k++)
+                {
+                    var e0 = loop[k]; var e1 = loop[(k + 1) % loop.Count];
+                    var f0 = front[e0.x, e0.y]; var f1 = front[e1.x, e1.y];
+                    int s0 = v.Count;
+                    v.Add(L(f0)); v.Add(L(f1)); v.Add(L(f1 - n * T)); v.Add(L(f0 - n * T));
+                    var outward = Vector3.ProjectOnPlane((v[s0] + v[s0 + 1]) * 0.5f - lc, lOut);
+                    tri(s0, s0 + 1, s0 + 2, outward); tri(s0, s0 + 2, s0 + 3, outward);
+                }
+                var mesh = new Mesh { name = "SpiderTunnel_WallChunk_" + i + "_" + j };
+                mesh.SetVertices(v); mesh.SetTriangles(tr, 0);
+                mesh.RecalculateNormals(); mesh.RecalculateBounds();
+                mesh = SaveMesh(mesh);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = rockMat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                var mc = go.AddComponent<MeshCollider>();
+                mc.sharedMesh = mesh;
+                mc.convex = true;
+                chunks.Add(go.transform);
+
+                // the seams this chunk carries: its top edge and its right edge (inside the slab)
+                for (int stage = 1; stage <= 2; stage++)
+                {
+                    var lines = new List<KeyValuePair<Vector2, Vector2>>();
+                    if (j + 1 < nv && hStage[i, j + 1] == stage) lines.Add(new KeyValuePair<Vector2, Vector2>(c01, c11));
+                    if (i + 1 < nu && vStage[i + 1, j] == stage) lines.Add(new KeyValuePair<Vector2, Vector2>(c10, c11));
+                    if (lines.Count == 0) continue;
+                    var cv = new List<Vector3>(); var cc = new List<Color>(); var ct = new List<int>();
+                    foreach (var ln in lines)
+                    {
+                        var pts = new List<Vector3>();
+                        var perp = new Vector2(-(ln.Value - ln.Key).y, (ln.Value - ln.Key).x).normalized;
+                        for (int k = 0; k <= 7; k++)
+                        {
+                            float tt = k / 7f;
+                            var uv = Vector2.Lerp(ln.Key, ln.Value, tt) + perp * (k == 0 || k == 7 ? 0f : Rr(-0.035f, 0.035f));
+                            pts.Add(F(uv) + n * 0.01f);
+                        }
+                        foreach (var pass in new[] { new Vector4(0.07f, 0.2f, 0f, 0f), new Vector4(0.016f, 1f, 1f, 0f) })
+                        {
+                            var col = pass.z > 0.5f ? new Color(1f, 0.9f, 0.7f) : new Color(1f, 0.55f, 0.25f);
+                            for (int k = 0; k < pts.Count; k++)
+                            {
+                                var tan = (pts[Mathf.Min(k + 1, pts.Count - 1)] - pts[Mathf.Max(k - 1, 0)]).normalized;
+                                float w = pass.x * (0.5f + Mathf.Sin(Mathf.PI * (k / (float)(pts.Count - 1)) * 0.9f + 0.15f));
+                                var sd = Vector3.Cross(n, tan).normalized * w;
+                                int s0 = cv.Count;
+                                cv.Add(L(pts[k] - sd)); cv.Add(L(pts[k] + n * 0.004f)); cv.Add(L(pts[k] + sd));
+                                cc.Add(new Color(col.r, col.g, col.b, 0f)); cc.Add(new Color(col.r, col.g, col.b, pass.y)); cc.Add(new Color(col.r, col.g, col.b, 0f));
+                                if (k == 0) continue;
+                                int p0 = s0 - 3;
+                                ct.Add(p0); ct.Add(p0 + 1); ct.Add(s0 + 1); ct.Add(p0); ct.Add(s0 + 1); ct.Add(s0);
+                                ct.Add(p0 + 1); ct.Add(p0 + 2); ct.Add(s0 + 2); ct.Add(p0 + 1); ct.Add(s0 + 2); ct.Add(s0 + 1);
+                            }
+                        }
+                    }
+                    var cm = new Mesh { name = "SpiderTunnel_WallSeam_" + i + "_" + j + "_" + stage };
+                    cm.SetVertices(cv); cm.SetColors(cc); cm.SetTriangles(ct, 0);
+                    cm.RecalculateNormals(); cm.RecalculateBounds();
+                    var seam = Part("Seams" + stage, go.transform, SaveMesh(cm), glowMat, false);
+                    seam.SetActive(false);
+                    cracks.Add(seam);
+                    stages.Add(stage);
+                }
+            }
+
+        var wall = wallGo.AddComponent<QueenWall>();
+        var so = new SerializedObject(wall);
+        var pc = so.FindProperty("chunks");
+        pc.arraySize = chunks.Count;
+        for (int k = 0; k < chunks.Count; k++) pc.GetArrayElementAtIndex(k).objectReferenceValue = chunks[k];
+        var ps = so.FindProperty("stageCracks");
+        ps.arraySize = cracks.Count;
+        for (int k = 0; k < cracks.Count; k++) ps.GetArrayElementAtIndex(k).objectReferenceValue = cracks[k];
+        var pst = so.FindProperty("crackStage");
+        pst.arraySize = stages.Count;
+        for (int k = 0; k < stages.Count; k++) pst.GetArrayElementAtIndex(k).intValue = stages[k];
+        var pg = so.FindProperty("goneWhenBroken");
+        pg.arraySize = 1;
+        pg.GetArrayElementAtIndex(0).objectReferenceValue = crackedWall;
+        so.FindProperty("size").vector2Value = new Vector2(SlabW, SlabH);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        s_BreachOn = was;
+        return wall;
+    }
+
+    /// <summary>Loose rocks on the nest's floor, to lift with Leviosa and fling at the queen's head: lumpy and each
+    /// its own, box-projected in their own space (the texture stays on them as they fly).</summary>
+    static int BuildLiftRocks(Transform parent, Material rockMat, QueenWall wall)
+    {
+        var slams = new List<AudioClip>();
+        for (int i = 1; i <= 3; i++)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Dungeon/SFX_StoneSlam_" + i + ".wav");
+            if (clip != null) slams.Add(clip);
+        }
+        var rng = new System.Random(181);
+        System.Func<float, float, float> Rr = (a, b) => a + (float)rng.NextDouble() * (b - a);
+        var mat = Mat("M_LiftRock", MatDir + "/M_SpiderRock.mat", m =>
+        {
+            m.SetFloat("_Triplanar", 0f);
+            m.SetFloat("_DungeonSpace", 0f);
+            m.SetFloat("_UseMeshUV", 0f);
+            m.SetFloat("_TileSize", 0.6f);
+            m.SetFloat("_MossLevel", 0.03f);
+        });
+        // the yellow outline round one waiting to be lifted
+        var outlinePath = MatDir + "/M_RockOutline.mat";
+        var outline = AssetDatabase.LoadAssetAtPath<Material>(outlinePath);
+        if (outline == null)
+        {
+            outline = new Material(Shader.Find("EscapeRoom/Outline"));
+            AssetDatabase.CreateAsset(outline, outlinePath);
+        }
+        outline.SetColor("_Color", new Color(1f, 0.78f, 0.15f, 1f));
+        outline.SetFloat("_Width", 0.014f);
+        outline.SetFloat("_Pulse", 0.3f);
+        EditorUtility.SetDirty(outline);
+        var group = new GameObject("LiftRocks").transform;
+        group.SetParent(parent, false);
+        // where they come down: the ceiling over the last stretch of the nest, in front of the wall
+        var wt = wall.transform;
+        var wn = wt.localRotation * Vector3.forward;
+        var wside = Vector3.Cross(Vector3.up, wn).normalized;
+        var drops = new List<Vector3>();
+        for (int tries = 0; drops.Count < 8 && tries < 400; tries++)
+        {
+            var p = new Vector3(wt.localPosition.x, 1f, wt.localPosition.z) + wn * Rr(1.5f, 5f) + wside * Rr(-3.5f, 3.5f);
+            if (Field(p) > -0.4f) continue;
+            var top = March(p, Vector3.up, 12f);
+            var drop = top - Vector3.up * 0.5f;
+            if (drop.y < 2.5f || Field(drop) > -0.2f) continue;
+            bool close = false;
+            foreach (var o in drops) if (Vector3.Distance(o, drop) < 1.2f) close = true;
+            if (close) continue;
+            drops.Add(drop);
+        }
+        var rocks = new List<QueenRock>();
+        int made = 0;
+        for (; made < 10; made++)
+        {
+            float rad = Rr(0.18f, 0.27f);
+            var mesh = LumpyRock("SpiderTunnel_LiftRock_" + made, rad, made * 13.7f);
+            var go = new GameObject("LiftRock_" + made);
+            go.transform.SetParent(group, false);
+            go.transform.localPosition = drops.Count > 0 ? drops[made % drops.Count] : wt.localPosition + Vector3.up * 3f;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            var mc = go.AddComponent<MeshCollider>();
+            mc.sharedMesh = mesh;
+            mc.convex = true;
+            var body = go.AddComponent<Rigidbody>();
+            body.mass = 8f;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            var lev = go.AddComponent<Levitatable>();
+            var lso = new SerializedObject(lev);
+            lso.FindProperty("heaviness").floatValue = 0.45f;
+            lso.FindProperty("keepLevel").boolValue = false;
+            lso.ApplyModifiedPropertiesWithoutUndo();
+            var qr = go.AddComponent<QueenRock>();
+            var qso = new SerializedObject(qr);
+            var ps = qso.FindProperty("slams");
+            ps.arraySize = slams.Count;
+            for (int i = 0; i < slams.Count; i++) ps.GetArrayElementAtIndex(i).objectReferenceValue = slams[i];
+            qso.FindProperty("outlineMaterial").objectReferenceValue = outline;
+            qso.ApplyModifiedPropertiesWithoutUndo();
+            rocks.Add(qr);
+            go.SetActive(false); // hidden until a ram knocks it loose
+        }
+        var wso = new SerializedObject(wall);
+        var pr = wso.FindProperty("rocks");
+        pr.arraySize = rocks.Count;
+        for (int i = 0; i < rocks.Count; i++) pr.GetArrayElementAtIndex(i).objectReferenceValue = rocks[i];
+        var pd = wso.FindProperty("ceilingDrops");
+        pd.arraySize = drops.Count;
+        var inv = Quaternion.Inverse(wt.localRotation);
+        for (int i = 0; i < drops.Count; i++) pd.GetArrayElementAtIndex(i).vector3Value = inv * (drops[i] - wt.localPosition);
+        var pslam = wso.FindProperty("slams");
+        pslam.arraySize = slams.Count;
+        for (int i = 0; i < slams.Count; i++) pslam.GetArrayElementAtIndex(i).objectReferenceValue = slams[i];
+        wso.ApplyModifiedPropertiesWithoutUndo();
+        return made;
+    }
+
+    /// <summary>A rough boulder: a cube-sphere pushed in and out by noise, a little flattened, one face broken flat.</summary>
+    static Mesh LumpyRock(string name, float radius, float seed)
+    {
+        const int g = 6;
+        var v = new List<Vector3>(); var t = new List<int>();
+        var index = new Dictionary<Vector3Int, int>();
+        var axes = new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+        var off = new Vector3(seed, seed * 0.7f, seed * 1.3f);
+        foreach (var ax in axes)
+        {
+            var u = Mathf.Abs(ax.y) > 0.5f ? Vector3.right : Vector3.up;
+            var w = Vector3.Cross(ax, u);
+            var ids = new int[g + 1, g + 1];
+            for (int i = 0; i <= g; i++)
+                for (int j = 0; j <= g; j++)
+                {
+                    var c = ax + u * (i / (float)g * 2f - 1f) + w * (j / (float)g * 2f - 1f);
+                    var key = new Vector3Int(Mathf.RoundToInt(c.x * 100f), Mathf.RoundToInt(c.y * 100f), Mathf.RoundToInt(c.z * 100f));
+                    int id;
+                    if (!index.TryGetValue(key, out id))
+                    {
+                        var d = c.normalized;
+                        float k = 1f + 0.22f * Noise(d * 1.6f + off) + 0.08f * Noise(d * 4f + off * 2f);
+                        var p = d * radius * k;
+                        p.y *= 0.78f;
+                        if (p.y < -radius * 0.5f) p.y = -radius * 0.5f + (p.y + radius * 0.5f) * 0.15f; // the broken face it lies on
+                        id = v.Count;
+                        v.Add(p);
+                        index[key] = id;
+                    }
+                    ids[i, j] = id;
+                }
+            for (int i = 0; i < g; i++)
+                for (int j = 0; j < g; j++)
+                {
+                    int a = ids[i, j], b = ids[i + 1, j], c = ids[i + 1, j + 1], d = ids[i, j + 1];
+                    var nn = Vector3.Cross(v[b] - v[a], v[c] - v[a]);
+                    if (Vector3.Dot(nn, v[a] + v[c]) >= 0f) { t.Add(a); t.Add(b); t.Add(c); t.Add(a); t.Add(c); t.Add(d); }
+                    else { t.Add(a); t.Add(c); t.Add(b); t.Add(a); t.Add(d); t.Add(c); }
+                }
+        }
+        var m = new Mesh { name = name };
+        m.SetVertices(v); m.SetTriangles(t, 0);
+        m.RecalculateNormals(); m.RecalculateBounds();
+        return SaveMesh(m);
+    }
+
+    /// <summary>The queen: the spider model at 3.5 m, dark with a crimson rim, spikes on her back and the Aguamenti
+    /// book tied on among them; her colliders (body, head), a big health bar, the thread she comes down on, the web
+    /// shield. And the real book (a copy of room 3's lectern without its stand) that appears where she dies.</summary>
+    const string GlaciusName = "גלאסיוס";
+    const string GlaciusDescription = "כוונו את השרביט, לחשו את המילים, ונשיפה של כפור תפרוץ מקצהו - כל מה שהיא נוגעת בו קופא.";
+    const string GlaciusNote = "גם מבט קטלני לא יעזור למי שקפא במקומו.";
+    const string GlaciusHint = "כוונו את השרביט ולחצו על ההדק: זרם של כפור יפרוץ מקצהו ויקפיא את מה שיפגע בו.\nכדי להחליף לחש לחצו על B.";
+
+    /// <summary>A copy of room 3's book made to look like Glacius's: the gesture drawn on its page is the frost's.</summary>
+    static void GlaciusLook(Transform book)
+    {
+        var gesture = GlaciusGesture();
+        foreach (var r in book.GetComponentsInChildren<Renderer>(true))
+            if (r.name == "Gesture" && gesture != null)
+                r.sharedMaterial = gesture;
+    }
+
+    static Material GlaciusGesture()
+    {
+        const string path = MatDir + "/M_Gesture_Glacius.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null)
+        {
+            var src = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Dungeon/Room3/M_Gesture_Aguamenti.mat");
+            if (src == null) return null;
+            m = new Material(src);
+            AssetDatabase.CreateAsset(m, path);
+        }
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Dungeon/Textures/T_Gesture_Glacius.png");
+        if (tex != null) m.mainTexture = tex;
+        if (m.HasProperty("_Color")) m.SetColor("_Color", new Color(0.72f, 0.92f, 1f));
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    /// <summary>The Glacius spell under PlayerWand, after Aguamenti (locked until her book is read).</summary>
+    static void EnsureGlacius(System.Text.StringBuilder log)
+    {
+        var aguas = Object.FindObjectsByType<AguamentiSpell>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        if (aguas.Length == 0) { log.AppendLine("NO Aguamenti spell: Glacius not added"); return; }
+        var agua = aguas[0];
+        var wand = agua.transform.parent;
+        var glacius = wand.GetComponentInChildren<GlaciusSpell>(true);
+        if (glacius == null)
+        {
+            var go = new GameObject("Glacius");
+            go.transform.SetParent(wand, false);
+            go.transform.SetSiblingIndex(agua.transform.GetSiblingIndex() + 1);
+            glacius = go.AddComponent<GlaciusSpell>();
+        }
+        var aso = new SerializedObject(agua);
+        var water = aso.FindProperty("jetMaterial").objectReferenceValue as Material;
+        Material ice = null;
+        if (water != null)
+        {
+            const string icePath = MatDir + "/M_GlaciusFrost.mat";
+            ice = AssetDatabase.LoadAssetAtPath<Material>(icePath);
+            if (ice == null)
+            {
+                ice = new Material(water);
+                AssetDatabase.CreateAsset(ice, icePath);
+            }
+        }
+        var gso = new SerializedObject(glacius);
+        gso.FindProperty("id").stringValue = "glacius";
+        gso.FindProperty("displayName").stringValue = GlaciusName;
+        gso.FindProperty("menuName").stringValue = GlaciusName;
+        gso.FindProperty("incantation").stringValue = "Glacius";
+        gso.FindProperty("color").colorValue = new Color(0.72f, 0.92f, 1f);
+        gso.FindProperty("unlocked").boolValue = false;
+        gso.FindProperty("range").floatValue = 6f;
+        gso.FindProperty("jetColor").colorValue = new Color(0.72f, 0.92f, 1f);
+        gso.FindProperty("jetMaterial").objectReferenceValue = ice;
+        gso.FindProperty("flashIntensity").floatValue = 0.35f;
+        gso.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(glacius);
+        log.AppendLine("glacius spell at " + glacius.transform.GetSiblingIndex());
+    }
+
+    static SpiderQueen AddQueen(GameObject root, Transform zone, QueenWall wall, System.Text.StringBuilder log)
+    {
+        const float span = 3.5f;
+        const string sp = "Assets/Art/Dungeon/Spider/";
+        var mat = Mat("M_SpiderQueen", MatDir + "/M_Spider.mat", m =>
+            m.SetColor("_BaseColor", new Color(0.46f, 0.34f, 0.33f)));
+        var glow = NewMat("M_SpiderQueenGlow", "EscapeRoom/SpiderGlow", m =>
+        {
+            m.SetTexture("_EyeMask", AssetDatabase.LoadAssetAtPath<Texture2D>(sp + "T_SpiderEyeMask.png"));
+            m.SetColor("_RimColor", new Color(1f, 0.07f, 0.04f));
+            m.SetFloat("_RimPower", 5f);     // a thin crimson edge on a dark body
+            m.SetFloat("_RimStrength", 0.2f);
+            m.SetColor("_EyeInner", new Color(1f, 0.8f, 0.4f));
+            m.SetColor("_EyeOuter", new Color(1f, 0.05f, 0.02f));
+            m.SetFloat("_EyeStrength", 4.5f);
+        });
+        var spikeMat = Mat("M_QueenSpikes", MatDir + "/M_Spider.mat", m =>
+        {
+            m.SetFloat("_UseMeshUV", 0f);
+            m.SetFloat("_TileSize", 0.5f);
+            m.SetColor("_BaseColor", new Color(0.5f, 0.3f, 0.26f));
+        });
+        var barMat = NewMat("M_QueenHealthBar", "EscapeRoom/WorldBar", m =>
+        {
+            m.SetColor("_FillColor", new Color(0.9f, 0.1f, 0.06f, 1f));
+            m.SetColor("_LowColor", new Color(1f, 0.4f, 0.1f, 1f));
+            m.SetFloat("_Aspect", 9f);
+            m.SetColor("_BackColor", new Color(0.1f, 0.06f, 0.05f, 0.85f));
+        });
+        var threadMat = NewMat("M_QueenThread", "EscapeRoom/Glow", m =>
+        {
+            m.SetTexture("_MainTex", null);
+            m.SetColor("_Color", new Color(0.35f, 0.38f, 0.34f));
+        });
+        var shieldMat = NewMat("M_QueenShield", "EscapeRoom/Glow", m =>
+        {
+            m.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(sp + "T_SpitWeb.png"));
+            m.SetColor("_Color", new Color(0.9f, 0.95f, 0.85f));
+        });
+
+        var go = new GameObject("SpiderQueen");
+        go.transform.SetParent(root.transform, false);
+        var home = new Vector3(s_Hollow.x, 0f, s_Hollow.z);
+        home.y = March(home + Vector3.up * 2f, Vector3.down, 4f).y;
+        go.transform.localPosition = home;
+        go.transform.localRotation = Quaternion.LookRotation(new Vector3(L3.p.x - home.x, 0f, L3.p.y - home.z).normalized);
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(SpiderFbx));
+        PrefabUtility.UnpackPrefabInstance(model, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        model.name = "Model";
+        model.transform.SetParent(go.transform, false);
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        model.transform.localScale = Vector3.one * (span / SpiderModelSpan);
+        foreach (var junk in new[] { "CFXM2_BloodPuddle", "CFXM2_BloodSimple", "DamageTextPosition", "PerimeterDetection", "StunEffect" })
+        {
+            var tj = model.transform.Find(junk);
+            if (tj != null) Object.DestroyImmediate(tj.gameObject);
+        }
+        var anim = model.GetComponent<Animator>();
+        if (anim == null) anim = model.AddComponent<Animator>();
+        anim.runtimeAnimatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(StalPrefabDir + "/Spider.controller");
+        anim.applyRootMotion = false;
+        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        var smr = model.GetComponentInChildren<SkinnedMeshRenderer>();
+        smr.sharedMaterials = new[] { mat, glow };
+        smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        smr.receiveShadows = false;
+        smr.quality = SkinQuality.Bone2;
+        smr.updateWhenOffscreen = true;
+
+        // her shape in her own space, from the mesh as it stands
+        var baked = new Mesh();
+        smr.BakeMesh(baked, false);
+        var bv = baked.vertices;
+        // BakeMesh(false) gives the skin's vertices without its scale: they are in metres already
+        var local = new Vector3[bv.Length];
+        for (int i = 0; i < bv.Length; i++)
+            local[i] = go.transform.InverseTransformPoint(smr.transform.position + smr.transform.rotation * bv[i]);
+        var btris = baked.triangles;
+        Object.DestroyImmediate(baked);
+        // the top of her body over a point: the highest triangle straight above it (the mesh is too coarse for vertices)
+        System.Func<float, float, float> topAt = (x, z) =>
+        {
+            float best = float.NegativeInfinity;
+            for (int i = 0; i < btris.Length; i += 3)
+            {
+                Vector3 a = local[btris[i]], b = local[btris[i + 1]], c = local[btris[i + 2]];
+                float det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                if (Mathf.Abs(det) < 1e-6f) continue;
+                float l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / det;
+                float l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / det;
+                float l3 = 1f - l1 - l2;
+                if (l1 < 0f || l2 < 0f || l3 < 0f) continue;
+                best = Mathf.Max(best, l1 * a.y + l2 * b.y + l3 * c.y);
+            }
+            return best;
+        };
+        // the body's middle line: the highest point and how far it reaches forward (the head) and back
+        float bodyFront = float.NegativeInfinity, bodyBack = float.PositiveInfinity, bodyTop = 0f;
+        foreach (var p in local)
+            if (Mathf.Abs(p.x) < 0.25f && p.y > 0.9f)
+            {
+                bodyFront = Mathf.Max(bodyFront, p.z);
+                bodyBack = Mathf.Min(bodyBack, p.z);
+                bodyTop = Mathf.Max(bodyTop, p.y);
+            }
+        log.AppendLine("queen body z " + bodyBack.ToString("F2") + ".." + bodyFront.ToString("F2") + " top " + bodyTop.ToString("F2"));
+
+        Transform back = null;
+        foreach (var t in model.GetComponentsInChildren<Transform>(true))
+            if (t.name == "Spider_back") back = t;
+        if (back == null) back = model.transform;
+        var backLocal = go.transform.InverseTransformPoint(back.position);
+        log.AppendLine("queen back bone " + backLocal.ToString("F2"));
+        System.Func<string, GameObject> onBack = name =>
+        {
+            var a = new GameObject(name);
+            a.transform.SetParent(back, false);
+            a.transform.position = go.transform.position;
+            a.transform.rotation = go.transform.rotation;
+            var ls = back.lossyScale;
+            a.transform.localScale = new Vector3(1f / ls.x, 1f / ls.y, 1f / ls.z) * go.transform.lossyScale.x;
+            return a;
+        };
+
+        // spikes: a crown of curved horns round the book, longest along the middle
+        s_Rnd = new System.Random(191);
+        var mb = new List<Vector3>(); var mt = new List<int>(); var muv = new List<Vector2>();
+        // the crown sits on the abdomen's top: the highest point of the middle line behind the waist
+        float crownZ = -1.4f, crownY = float.NegativeInfinity;
+        for (float zz = bodyBack + 0.2f; zz < -0.3f; zz += 0.05f)
+        {
+            float yy = topAt(0f, zz);
+            if (yy > crownY) { crownY = yy; crownZ = zz; }
+        }
+        backLocal = new Vector3(0f, crownY, crownZ);
+        log.AppendLine("queen crown " + backLocal.ToString("F2"));
+        var bookAt = new Vector3(backLocal.x, topAt(backLocal.x, backLocal.z), backLocal.z);
+        if (float.IsInfinity(bookAt.y)) bookAt.y = bodyTop;
+        // under the abdomen (the book is tied to her belly): the lowest body triangle under the crown, not the legs
+        float bellyY = float.PositiveInfinity;
+        for (int i = 0; i < btris.Length; i += 3)
+        {
+            Vector3 a = local[btris[i]], b = local[btris[i + 1]], c = local[btris[i + 2]];
+            float det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if (Mathf.Abs(det) < 1e-6f) continue;
+            float l1 = ((b.z - c.z) * (backLocal.x - c.x) + (c.x - b.x) * (backLocal.z - c.z)) / det;
+            float l2 = ((c.z - a.z) * (backLocal.x - c.x) + (a.x - c.x) * (backLocal.z - c.z)) / det;
+            float l3 = 1f - l1 - l2;
+            if (l1 < 0f || l2 < 0f || l3 < 0f) continue;
+            float y = l1 * a.y + l2 * b.y + l3 * c.y;
+            if (y > 0.35f && y < bellyY) bellyY = y;
+        }
+        if (float.IsInfinity(bellyY)) bellyY = bodyTop * 0.4f;
+        var bellyAt = new Vector3(backLocal.x, bellyY, backLocal.z);
+        log.AppendLine("queen belly " + bellyAt.ToString("F2"));
+        int spikes = 0;
+        for (int tries = 0; spikes < 18 && tries < 300; tries++)
+        {
+            float ang = R(0f, 360f), rad = R(0.38f, 0.85f);
+            var xz = new Vector2(backLocal.x, backLocal.z) + new Vector2(Mathf.Sin(ang * Mathf.Deg2Rad) * 0.8f, Mathf.Cos(ang * Mathf.Deg2Rad)) * rad;
+            float y = topAt(xz.x, xz.y);
+            if (float.IsInfinity(y) || y < bookAt.y - 0.55f) continue;
+            var basePt = new Vector3(xz.x, y - 0.08f, xz.y);
+            var outward = new Vector3(basePt.x - backLocal.x, 0f, basePt.z - backLocal.z).normalized;
+            var dir = (Vector3.up + outward * R(0.25f, 0.6f) + Vector3.back * R(0.1f, 0.4f) + new Vector3(R(-0.2f, 0.2f), 0f, R(-0.2f, 0.2f))).normalized;
+            float len = Mathf.Lerp(1.25f, 0.6f, Mathf.Abs(Mathf.Sin(ang * Mathf.Deg2Rad))) * R(0.7f, 1.15f);
+            float r0 = len * R(0.11f, 0.16f);
+            var bendTo = (dir + Vector3.back * 0.5f + outward * 0.2f).normalized;
+            const int sides = 6, rings = 4;
+            int s0 = mb.Count;
+            var ax = Vector3.Cross(dir, Vector3.up).sqrMagnitude > 1e-3f ? Vector3.Cross(dir, Vector3.up).normalized : Vector3.right;
+            var ay = Vector3.Cross(ax, dir).normalized;
+            var c = basePt;
+            for (int r = 0; r <= rings; r++)
+            {
+                float k = r / (float)rings;
+                var d = Vector3.Slerp(dir, bendTo, k).normalized;
+                if (r > 0) c += d * (len / rings);
+                float rr = r0 * (1f - k * 0.92f);
+                for (int i = 0; i < sides; i++)
+                {
+                    float an = i / (float)sides * Mathf.PI * 2f;
+                    mb.Add(c + (ax * Mathf.Cos(an) + ay * Mathf.Sin(an)) * rr * R(0.85f, 1.1f));
+                    muv.Add(new Vector2(0.01f, 0.01f));
+                }
+            }
+            for (int r = 0; r < rings; r++)
+                for (int i = 0; i < sides; i++)
+                {
+                    int a = s0 + r * sides + i, b = s0 + r * sides + (i + 1) % sides, e = a + sides, f = b + sides;
+                    mt.Add(a); mt.Add(e); mt.Add(f); mt.Add(a); mt.Add(f); mt.Add(b);
+                }
+            spikes++;
+        }
+        var spikeMesh = new Mesh { name = "SpiderTunnel_QueenSpikes" };
+        spikeMesh.SetVertices(mb); spikeMesh.SetUVs(0, muv); spikeMesh.SetTriangles(mt, 0);
+        // the winding is not known here: two-sided by duplication would cost; flip triangles whose normal points in
+        var fixedT = new List<int>();
+        for (int i = 0; i < mt.Count; i += 3)
+        {
+            Vector3 a = mb[mt[i]], b = mb[mt[i + 1]], c = mb[mt[i + 2]];
+            var nn = Vector3.Cross(b - a, c - a);
+            var mid = (a + b + c) / 3f;
+            // outward from the spike's axis: from the ring centre (mean of the ring's points)
+            int ring = (mt[i] - 0) / 6;
+            var rc = Vector3.zero;
+            for (int k = 0; k < 6; k++) rc += mb[ring * 6 + k];
+            rc /= 6f;
+            if (Vector3.Dot(nn, mid - rc) >= 0f) { fixedT.Add(mt[i]); fixedT.Add(mt[i + 1]); fixedT.Add(mt[i + 2]); }
+            else { fixedT.Add(mt[i]); fixedT.Add(mt[i + 2]); fixedT.Add(mt[i + 1]); }
+        }
+        spikeMesh.SetTriangles(fixedT, 0);
+        spikeMesh.RecalculateNormals(); spikeMesh.RecalculateBounds();
+        var spikesGo = onBack("Spikes");
+        spikesGo.AddComponent<MeshFilter>().sharedMesh = SaveMesh(spikeMesh);
+        var spr = spikesGo.AddComponent<MeshRenderer>();
+        spr.sharedMaterials = new[] { spikeMat, glow };
+        spr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        spr.receiveShadows = false;
+        log.AppendLine("queen spikes " + spikes);
+
+        // the book tied to her chest (the plate between her legs, skinned to SpiderHub): a picture of room 3's book (no
+        // scripts), its cover against her. Its pose on the hub was fitted to her surface in the dead pose (rays from
+        // inside her, a plane through them, pressed 1.5 cm in) and is the same alive, since the chest only follows the hub.
+        Transform lectern = zone.Find("Room3/SpellBookLectern_Aguamenti");
+        GameObject bookPic = null;
+        Transform hub = null;
+        foreach (var bone in model.GetComponentsInChildren<Transform>(true))
+            if (bone.name == "SpiderHub") hub = bone;
+        if (lectern != null && lectern.Find("Book") != null && hub != null)
+        {
+            var anchor = new GameObject("BookOnChest");
+            anchor.transform.SetParent(hub, false);
+            bookPic = Object.Instantiate(lectern.Find("Book").gameObject, anchor.transform, false);
+            bookPic.name = "Book";
+            bookPic.SetActive(true);
+            foreach (var tc in bookPic.GetComponentsInChildren<Transform>(true))
+                if (tc != null && (tc.name == "Halo" || tc.name == "Sparks" || tc.name == "Gesture"))
+                    Object.DestroyImmediate(tc.gameObject);
+            foreach (var comp in bookPic.GetComponentsInChildren<Component>(true))
+                if (!(comp is Transform) && !(comp is MeshFilter) && !(comp is MeshRenderer))
+                    Object.DestroyImmediate(comp);
+            bookPic.transform.localPosition = new Vector3(0.04237713f, 0.0308480319f, 0.01121862f);
+            bookPic.transform.localRotation = new Quaternion(0.5573654f, 0.4449344f, -0.4547358f, 0.5334724f);
+            GlaciusLook(bookPic.transform);
+            bookPic.transform.localScale = Vector3.one * (1.4f * go.transform.lossyScale.x / hub.lossyScale.x);
+            bookPic = anchor;
+        }
+        else
+            log.AppendLine("NO Aguamenti lectern in Room3, or no SpiderHub bone");
+
+        // colliders: the body (a capsule along her) and the head, where a flung rock stuns her
+        if (float.IsInfinity(bodyFront)) { bodyFront = 1.7f; bodyBack = -1.8f; bodyTop = 2f; }
+        float headR = 0.6f, headZ = bodyFront - headR * 0.8f;
+        var body = go.AddComponent<CapsuleCollider>();
+        body.direction = 2;
+        body.radius = bodyTop * 0.36f;
+        body.center = new Vector3(0f, bodyTop * 0.58f, (bodyBack + headZ - headR) * 0.5f);
+        body.height = Mathf.Max(body.radius * 2f, headZ - headR - bodyBack + body.radius);
+        var head = new GameObject("Head");
+        head.transform.SetParent(go.transform, false);
+        head.transform.localPosition = new Vector3(0f, bodyTop * 0.48f, headZ);
+        var hc = head.AddComponent<SphereCollider>();
+        hc.radius = headR;
+        log.AppendLine("queen head at " + head.transform.localPosition.ToString("F2") + " body " + body.center.ToString("F2") + " r " + body.radius.ToString("F2") + " h " + body.height.ToString("F2"));
+        var rb = go.AddComponent<Rigidbody>();
+        rb.isKinematic = true;
+        rb.useGravity = false;
+
+        // the bar, the thread, the shield
+        var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        Object.DestroyImmediate(q.GetComponent<Collider>());
+        q.name = "HealthBar";
+        q.transform.SetParent(go.transform, false);
+        q.transform.localPosition = Vector3.up * 3.3f;
+        q.transform.localScale = new Vector3(1.6f, 0.18f, 1f);
+        var qr = q.GetComponent<MeshRenderer>();
+        qr.sharedMaterial = barMat;
+        qr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        qr.receiveShadows = false;
+        q.SetActive(false);
+        var th = new GameObject("Thread");
+        th.transform.SetParent(go.transform, false);
+        var lr = th.AddComponent<LineRenderer>();
+        lr.useWorldSpace = true;
+        lr.positionCount = 2;
+        lr.widthMultiplier = 0.035f;
+        lr.sharedMaterial = threadMat;
+        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        lr.enabled = false;
+        var sh = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        Object.DestroyImmediate(sh.GetComponent<Collider>());
+        sh.name = "WebShield";
+        sh.transform.SetParent(go.transform, false);
+        var shr = sh.GetComponent<MeshRenderer>();
+        shr.sharedMaterial = shieldMat;
+        shr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        shr.receiveShadows = false;
+        sh.SetActive(false);
+
+        // the real book: room 3's lectern copied without its stand, low over the floor, hidden till she dies
+        GameObject realBook = null;
+        if (lectern != null)
+        {
+            realBook = Object.Instantiate(lectern.gameObject, root.transform, false);
+            realBook.name = "GlaciusBook";
+            foreach (var cName in new[] { "Pedestal", "Desk", "Vines" })
+            {
+                var tc = realBook.transform.Find(cName);
+                if (tc != null) tc.gameObject.SetActive(false);
+            }
+            var book = realBook.GetComponent<SpellBook>();
+            if (book != null)
+            {
+                var bso = new SerializedObject(book);
+                bso.FindProperty("snare").objectReferenceValue = null;
+                // her book teaches Glacius (the frost jet), for the basilisk in room 4
+                bso.FindProperty("spellId").stringValue = "glacius";
+                bso.FindProperty("hint").stringValue = GlaciusHint;
+                bso.ApplyModifiedPropertiesWithoutUndo();
+            }
+            GlaciusLook(realBook.transform);
+            foreach (var t in realBook.GetComponentsInChildren<TMPro.TMP_Text>(true))
+            {
+                if (t.name == "Title") t.text = "Glacius";
+                else if (t.name == "HebrewName") t.text = GlaciusName;
+                else if (t.name == "Description") t.text = GlaciusDescription;
+                else if (t.name == "MarginNote") t.text = GlaciusNote;
+                EditorUtility.SetDirty(t);
+            }
+            realBook.transform.localPosition = home + Vector3.down * 0.8f;
+            realBook.SetActive(false);
+        }
+
+        var queen = go.AddComponent<SpiderQueen>();
+        var so = new SerializedObject(queen);
+        so.FindProperty("animator").objectReferenceValue = anim;
+        so.FindProperty("body").objectReferenceValue = smr;
+        so.FindProperty("headCollider").objectReferenceValue = hc;
+        so.FindProperty("healthBar").objectReferenceValue = qr;
+        so.FindProperty("thread").objectReferenceValue = lr;
+        so.FindProperty("bookOnBack").objectReferenceValue = bookPic != null ? bookPic.transform : null;
+        so.FindProperty("realBook").objectReferenceValue = realBook;
+        so.FindProperty("wall").objectReferenceValue = wall;
+        so.FindProperty("shieldDisc").objectReferenceValue = sh;
+        so.FindProperty("size").floatValue = span;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        go.SetActive(false);
+        return queen;
     }
 }

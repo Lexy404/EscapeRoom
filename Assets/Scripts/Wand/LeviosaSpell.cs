@@ -3,7 +3,9 @@ using UnityEngine;
 /// <summary>
 /// Wingardium Leviosa. While it is active the wand shows a ray: red = this cannot be lifted, yellow = it can.
 /// Point at a <see cref="Levitatable"/> (it glimmers, the ray turns yellow) and press the trigger: it rises and follows
-/// the wand. Right stick up / down pushes it away / pulls it closer. Press again to let it go.
+/// the wand. Right stick up / down pushes it away / pulls it closer. Press again to let it go. Holding the right grip
+/// (the controller hums while it is held: ready to throw), press the trigger: it is thrown, hard, where the wand points
+/// (a little help onto a throw target near that line, see <see cref="ThrowTargets"/>).
 /// Choosing another spell also lets it go.
 /// </summary>
 public class LeviosaSpell : Spell
@@ -30,6 +32,17 @@ public class LeviosaSpell : Spell
     [TextArea]
     [SerializeField] private string stickHint = "הטו את הג'ויסטיק הימני למעלה כדי להרחיק את החפץ, ולמטה כדי לקרב אותו.";
     [SerializeField] private float stickHintDelay = 1f;
+    [Header("Throwing")]
+    [SerializeField] private float throwSpeed = 13f;
+    [Tooltip("The hum while the grip is held with something on the wand (0..1).")]
+    [SerializeField] private float readyHum = 0.22f;
+    [Tooltip("A throw target this close (degrees) to the wand's line is hit straight on.")]
+    [SerializeField] private float throwAssist = 12f;
+
+    /// <summary>Points a throw homes onto when aimed near them (the queen's head while she fights).</summary>
+    public static readonly System.Collections.Generic.List<Transform> ThrowTargets = new System.Collections.Generic.List<Transform>();
+    bool m_GripWas;
+    float m_NextHum;
     [SerializeField] private Material glowMaterial;
     [SerializeField] private Color glow = new Color(0.10f, 0.085f, 0.04f);
 
@@ -59,6 +72,11 @@ public class LeviosaSpell : Spell
 
     public override void Cast()
     {
+        if (m_Carried != null && Wand.GripHeld)
+        {
+            Throw();
+            return;
+        }
         if (m_Carried != null)
             Release();
         else if (m_Target != null)
@@ -116,6 +134,35 @@ public class LeviosaSpell : Spell
         Lift(item);
     }
 
+    void Throw()
+    {
+        var item = m_Carried;
+        if (item == null)
+            return;
+        var from = item.Bounds.center;
+        var dir = Wand.Tip.forward;
+        var velocity = dir * throwSpeed;
+        // aimed near a target: straight at it, lifted against the fall
+        float best = throwAssist;
+        foreach (var t in ThrowTargets)
+        {
+            if (t == null || !t.gameObject.activeInHierarchy)
+                continue;
+            var to = t.position - from;
+            float angle = Vector3.Angle(dir, to);
+            if (angle < best && to.magnitude < 20f)
+            {
+                best = angle;
+                float time = to.magnitude / throwSpeed;
+                velocity = to / time + Vector3.up * (0.5f * -Physics.gravity.y * time);
+            }
+        }
+        Release();
+        item.Throw(velocity);
+        Wand.Sparkle(Color, 30);
+        Wand.Haptic(0.7f, 0.15f);
+    }
+
     public void Release()
     {
         if (m_Carried == null)
@@ -141,6 +188,14 @@ public class LeviosaSpell : Spell
             Drop();
         if (m_Carried != null)
         {
+            // the grip under the middle finger: the controller hums until the throw, so it is felt that it is ready
+            bool grip = Wand.GripHeld;
+            if (grip && (!m_GripWas || Time.time >= m_NextHum))
+            {
+                Wand.Haptic(readyHum, 0.14f);
+                m_NextHum = Time.time + 0.1f;
+            }
+            m_GripWas = grip;
             if (!Wand.MenuOpen)
             {
                 var stick = Wand.Stick;

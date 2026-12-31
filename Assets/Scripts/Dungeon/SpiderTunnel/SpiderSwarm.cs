@@ -15,7 +15,24 @@ public class SpiderSwarm : MonoBehaviour
     [SerializeField] private Spider nestSpider;
     [SerializeField] private Spider loopSpider;
     [SerializeField] private SpiderNest nest;
+    [Tooltip("The queen (inactive until the last nest spider dies).")]
+    [SerializeField] private SpiderQueen queen;
+    [Tooltip("Where she lands under the hollow, and the hollow's top she comes down from (this object's space).")]
+    [SerializeField] private Vector3 queenHome = new Vector3(-8f, 0f, 112.5f);
+    [SerializeField] private Vector3 hollowTop = new Vector3(-8f, 12.5f, 112.5f);
     [SerializeField] private PlayerWebbed webbed;
+    [Header("Sounds (recorded)")]
+    [Tooltip("Many legs on rock, looped: every spider runs one, louder the faster it goes (the queen's pitched down).")]
+    [SerializeField] private AudioClip walkLoop;
+    [Tooltip("Short attack shrieks: a spider's bite, the queen's strike and spit.")]
+    [SerializeField] private AudioClip[] attacks;
+    [Tooltip("The long shriek: the queen winding up for a charge, coming down, waking in a rage.")]
+    [SerializeField] private AudioClip screech;
+    [Tooltip("A gob of web landing (on the player, on the queen's shield).")]
+    [SerializeField] private AudioClip webHit;
+    [Tooltip("The queen coming down out of the hollow.")]
+    [SerializeField] private AudioClip queenAppear;
+    [SerializeField] private CaveMusic music;
     [SerializeField] private Material spitMaterial;
     [Tooltip("The web a spit opens into on the way (EscapeRoom/Glow with a round web).")]
     [SerializeField] private Material spitWebMaterial;
@@ -42,7 +59,7 @@ public class SpiderSwarm : MonoBehaviour
     [Tooltip("The loop's spiderlings drain this many times less than the nest's spiders.")]
     [SerializeField] private float loopSofter = 3f;
     [Tooltip("Caught by the loop's spiderlings only: the player wakes at the start of the cave instead (and the way they face).")]
-    [SerializeField] private Vector3 caveStart = new Vector3(0.1f, 0f, 73f);
+    [SerializeField] private Vector3 caveStart = new Vector3(0f, 0f, 68.4f);
     [SerializeField] private Vector3 caveStartForward = new Vector3(0f, 0f, 1f);
     [SerializeField] private float faintSeconds = 2.2f;
     [SerializeField] private float darkSeconds = 1.5f;
@@ -65,10 +82,21 @@ public class SpiderSwarm : MonoBehaviour
     float m_LastSpit;
 
     public Vector3 Head { get; private set; }
+
+    /// <summary>The queen fight is on: the health bar stays up and does not heal; a death there is ours.</summary>
+    public bool BossFight { get; set; }
+
+    bool m_NestCleared;
     public bool PlayerFrozen => webbed != null && webbed.Frozen;
     public IReadOnlyList<Spider> Spiders => m_Spiders;
 
     void OnEnable() => SpiderEgg.Hatched += OnHatched;
+
+    void Start()
+    {
+        var h = Health; // listen to the health bar from the start (the queen's blows can kill too)
+    }
+
     void OnDisable() => SpiderEgg.Hatched -= OnHatched;
 
     void OnHatched(SpiderEgg egg)
@@ -123,7 +151,8 @@ public class SpiderSwarm : MonoBehaviour
                 {
                     close++;
                     // the loop's spiderlings bite three times softer than the nest's spiders
-                    drain += s.InNest ? drainPerSpider : drainPerSpider / loopSofter;
+                    // the small ones (the loop's, the queen's spiderlings) bite three times softer
+                    drain += s.Size >= 0.9f ? drainPerSpider : drainPerSpider / loopSofter;
                     nestClose |= s.InNest;
                 }
             }
@@ -138,6 +167,19 @@ public class SpiderSwarm : MonoBehaviour
         }
         else if (m_HealthShown)
             Recover();
+        // every nest spider dead: the queen comes down
+        if (!m_NestCleared && queen != null && nest != null && nest.Finished && (Time.frameCount & 15) == 0)
+        {
+            bool any = false;
+            foreach (var s in m_Spiders)
+                if (s.InNest && s.Alive)
+                    any = true;
+            if (!any)
+            {
+                m_NestCleared = true;
+                queen.Wake(this, transform.TransformPoint(queenHome), transform.TransformPoint(hollowTop));
+            }
+        }
         // the player came back into the nest: the waiting spiders wake and the eggs start again
         if ((Time.frameCount & 7) == 0 && InNest(Head, 0.8f))
         {
@@ -213,7 +255,7 @@ public class SpiderSwarm : MonoBehaviour
         return d1.magnitude < loopLeash || d1.magnitude <= d0.magnitude;
     }
 
-    float NestK(Vector3 world)
+    public float NestK(Vector3 world)
     {
         var p = transform.InverseTransformPoint(world);
         return new Vector2((p.x - nestCenter.x) / nestRadii.x, (p.z - nestCenter.y) / nestRadii.y).magnitude;
@@ -289,7 +331,7 @@ public class SpiderSwarm : MonoBehaviour
         if (m_Intro != null && !m_Intro.InDungeon)
             return;
         int result = webbed.Hit();
-        Sound2D(SpiderSounds.WebHit(), 0.9f);
+        Sound2D(webHit, 0.9f);
         if (result == 1 && !m_ToldSlow)
         {
             m_ToldSlow = true;
@@ -319,12 +361,32 @@ public class SpiderSwarm : MonoBehaviour
             }, 1);
     }
 
-    public void Killed(Spider spider, Vector3 at) => Embers(spider, 40);
+    public void Killed(Spider spider, Vector3 at) => Embers(spider.transform.position, spider.Size, 40);
 
     /// <summary>Burnt but still alive: a smaller burst of sparks.</summary>
-    public void Scorched(Spider spider) => Embers(spider, 16);
+    public void Scorched(Spider spider) => Embers(spider.transform.position, spider.Size, 16);
 
-    void Embers(Spider spider, int count)
+    public void Killed(Vector3 at, float size) => Embers(at, size, 90);
+
+    public void Scorched(Vector3 at, float size) => Embers(at, size, 40);
+
+    /// <summary>The queen calls spiderlings down out of the hollow: they land under it and hunt at once.</summary>
+    public void CallSpiderlings(int count)
+    {
+        if (loopSpider == null)
+            return;
+        for (int i = 0; i < count; i++)
+        {
+            var r = Random.insideUnitCircle * 1.2f;
+            var at = transform.TransformPoint(queenHome + new Vector3(r.x, 0f, r.y));
+            var spider = Instantiate(loopSpider, at, Quaternion.identity, transform);
+            spider.name = "QueenSpiderling_" + m_Spiders.Count;
+            spider.Init(this, true, at, at - (Head - at).normalized);
+            m_Spiders.Add(spider);
+        }
+    }
+
+    void Embers(Vector3 at, float size, int count)
     {
         if (m_Embers == null)
         {
@@ -333,13 +395,13 @@ public class SpiderSwarm : MonoBehaviour
             var main = m_Embers.main;
             main.gravityModifier = -0.15f;
         }
-        var c = spider.transform.position + Vector3.up * spider.Size * 0.15f;
+        var c = at + Vector3.up * size * 0.15f;
         for (int i = 0; i < count; i++)
             m_Embers.Emit(new ParticleSystem.EmitParams
             {
-                position = c + Random.insideUnitSphere * spider.Size * 0.35f,
+                position = c + Random.insideUnitSphere * size * 0.35f,
                 velocity = Random.insideUnitSphere * 0.6f + Vector3.up * Random.Range(0.3f, 1.2f),
-                startSize = Random.Range(0.03f, 0.1f) * spider.Size,
+                startSize = Random.Range(0.03f, 0.1f) * Mathf.Min(size, 1.5f),
                 startLifetime = Random.Range(0.4f, 1.3f),
                 startColor = Color.Lerp(new Color(1f, 0.45f, 0.1f), new Color(1f, 0.85f, 0.4f), Random.value) * 0.6f
             }, 1);
@@ -404,6 +466,11 @@ public class SpiderSwarm : MonoBehaviour
             m_HealthShown = false;
             return;
         }
+        if (BossFight)
+        {
+            m_HealthShown = false; // the queen keeps the bar up, and nothing heals in her fight
+            return;
+        }
         h.Heal(healPerSecond * Time.deltaTime);
         if (h.Fraction >= 0.999f)
         {
@@ -415,8 +482,12 @@ public class SpiderSwarm : MonoBehaviour
     void OnDied()
     {
         // the bar is shared with room 3: only a death while the spiders hold the player is ours
-        if (!m_Fainting && webbed != null && webbed.Caught)
+        if (!m_Fainting && webbed != null && (webbed.Caught || BossFight))
+        {
+            if (BossFight)
+                m_CaughtInNest = true; // wake by the burnt web
             StartCoroutine(Faint());
+        }
     }
 
     void OnDestroy()
@@ -465,6 +536,43 @@ public class SpiderSwarm : MonoBehaviour
         m_Fainting = false;
     }
 
+    /// <summary>
+    /// Skipping the cave (RoomSkipper): the spiders are gone, their eggs lie burst, the queen lies dead with her book
+    /// learned, and the cracked wall is broken open.
+    /// </summary>
+    public void SkipNow()
+    {
+        m_Fainting = false;
+        m_NestCleared = true;
+        BossFight = false;
+        if (webbed != null)
+            webbed.Clear();
+        foreach (var s in m_Spiders)
+            if (s != null)
+                Destroy(s.gameObject);
+        m_Spiders.Clear();
+        foreach (var spit in GetComponentsInChildren<SpiderSpit>())
+            Destroy(spit.gameObject);
+        if (nest != null)
+            nest.SkipNow();
+        foreach (var egg in GetComponentsInChildren<SpiderEgg>(true))
+            if (egg.Proximity || egg.HasSpider)
+                egg.Spent();
+        if (queen != null)
+            queen.SkipDead(this, transform.TransformPoint(queenHome));
+        var wall = GetComponentInChildren<QueenWall>(true);
+        if (wall == null)
+            wall = FindAnyObjectByType<QueenWall>(FindObjectsInactive.Include);
+        if (wall != null)
+            wall.BreakNow();
+        var h = PlayerHealth.Instance;
+        if (h != null)
+        {
+            h.Restore();
+            h.SetActive(false);
+        }
+    }
+
     void ResetFight()
     {
         if (webbed != null)
@@ -475,9 +583,60 @@ public class SpiderSwarm : MonoBehaviour
             Destroy(spit.gameObject);
         if (nest != null)
             nest.Paused = true;
+        if (queen != null)
+            queen.ResetFight();
+        BossFight = false;
     }
 
     // ---------------------------------------------------------------- sound
+
+    public AudioClip Attack => attacks != null && attacks.Length > 0 ? attacks[Random.Range(0, attacks.Length)] : null;
+    public AudioClip Screech => screech;
+    public AudioClip AttackLoud => attacks != null && attacks.Length > 0 ? attacks[0] : null;
+    public AudioClip WebHit => webHit;
+    public AudioClip QueenAppear => queenAppear;
+    public CaveMusic Music => music;
+
+    /// <summary>A looping source of footsteps on this spider (silent until <see cref="Steps"/> turns it up).</summary>
+    public AudioSource MakeSteps(GameObject owner, float pitch, float maxDistance)
+    {
+        if (walkLoop == null)
+            return null;
+        var go = new GameObject("Steps");
+        go.transform.SetParent(owner.transform, false);
+        var s = go.AddComponent<AudioSource>();
+        s.clip = walkLoop;
+        s.loop = true;
+        s.spatialBlend = 1f;
+        s.rolloffMode = AudioRolloffMode.Linear;
+        s.minDistance = maxDistance * 0.12f;
+        s.maxDistance = maxDistance;
+        s.pitch = pitch;
+        s.volume = 0f;
+        s.playOnAwake = false;
+        s.time = Random.Range(0f, walkLoop.length * 0.9f);
+        return s;
+    }
+
+    /// <summary>Footsteps as loud as the spider is fast (0: still).</summary>
+    public static void Steps(AudioSource steps, float loudness, float dt)
+    {
+        if (steps == null)
+            return;
+        steps.volume = Mathf.MoveTowards(steps.volume, Mathf.Clamp01(loudness), dt * 3f);
+        if (steps.volume > 0.01f && !steps.isPlaying)
+            steps.Play();
+        else if (steps.volume <= 0.01f && steps.isPlaying)
+            steps.Pause();
+    }
+
+    public void Sound(AudioSource source, AudioClip clip, float volume, float pitch)
+    {
+        if (source == null || clip == null)
+            return;
+        source.pitch = pitch * Random.Range(0.94f, 1.06f);
+        source.PlayOneShot(clip, volume);
+    }
 
     public void Sound(AudioSource source, AudioClip clip, float volume)
     {

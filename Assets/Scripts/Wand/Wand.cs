@@ -8,7 +8,7 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 
 /// <summary>
 /// The player's wand (always in the right hand) and the spells it knows.
-///  - Right trigger: cast the active spell.
+///  - Right trigger: cast the active spell. Holding the right grip, the trigger twice: Leviosa throws what it carries.
 ///  - B: the spell menu opens around the wand and stays; tilt the right stick towards a spell, then press the
 ///    trigger (or B again) to choose it.
 ///    While the menu is open the right stick doesn't turn or teleport.
@@ -47,7 +47,7 @@ public class Wand : MonoBehaviour
     int m_Active = -1;
     bool m_InputEnabled = true;
 
-    InputAction m_Cast, m_Menu, m_Stick;
+    InputAction m_Cast, m_Menu, m_Stick, m_Grip;
     SpellMenu m_SpellMenu;
     readonly List<InputAction> m_Paused = new List<InputAction>();
     readonly List<InputAction> m_PausedCarrying = new List<InputAction>();
@@ -100,20 +100,26 @@ public class Wand : MonoBehaviour
         m_Stick.AddCompositeBinding("2DVector")
             .With("Up", "<Keyboard>/upArrow").With("Down", "<Keyboard>/downArrow")
             .With("Left", "<Keyboard>/leftArrow").With("Right", "<Keyboard>/rightArrow");
+        // the right grip (middle finger) held: Leviosa's trigger twice throws what it carries
+        m_Grip = new InputAction("WandGrip", InputActionType.Button);
+        m_Grip.AddBinding("<XRController>{RightHand}/{GripButton}");
+        m_Grip.AddBinding("<XRController>{RightHand}/gripPressed");
+        m_Grip.AddBinding("<Keyboard>/g");
         m_Cast.Enable();
         m_Menu.Enable();
         m_Stick.Enable();
+        m_Grip.Enable();
     }
 
     void OnDisable()
     {
         CloseMenu(choose: false);
-        foreach (var action in new[] { m_Cast, m_Menu, m_Stick })
+        foreach (var action in new[] { m_Cast, m_Menu, m_Stick, m_Grip })
         {
             action?.Disable();
             action?.Dispose();
         }
-        m_Cast = m_Menu = m_Stick = null;
+        m_Cast = m_Menu = m_Stick = m_Grip = null;
     }
 
     void OnDestroy()
@@ -250,6 +256,8 @@ public class Wand : MonoBehaviour
     internal int MenuSlotCount => Mathf.Max(menuSlots, m_Spells.Count);
 
     /// <summary>Right stick; spells may use it while they are active (not while the menu is open).</summary>
+    internal bool GripHeld => m_InputEnabled && m_Grip != null && m_Grip.IsPressed();
+
     internal Vector2 Stick => m_InputEnabled && m_Stick != null ? m_Stick.ReadValue<Vector2>() : Vector2.zero;
 
     /// <summary>

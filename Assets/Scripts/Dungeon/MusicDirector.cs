@@ -76,8 +76,8 @@ public class MusicDirector : MonoBehaviour
             m_Others.Add(source);
     }
 
-    /// <summary>Plays a piece once; whatever sounds now is faded out first.</summary>
-    public void Play(string id, AudioClip clip, float volume)
+    /// <summary>Plays a piece once (or over and over, loop); whatever sounds now is faded out first.</summary>
+    public void Play(string id, AudioClip clip, float volume, bool loop = false)
     {
         if (clip == null || IsPlaying(id))
             return;
@@ -85,7 +85,7 @@ public class MusicDirector : MonoBehaviour
             StopCoroutine(m_Change);
         m_Changing = false;
         m_Pending = id;
-        m_Change = StartCoroutine(Change(id, clip, volume, CutSeconds));
+        m_Change = StartCoroutine(Change(id, clip, volume, CutSeconds, loop));
     }
 
     /// <summary>Fades out whatever sounds (a room skipped, played again).</summary>
@@ -95,10 +95,10 @@ public class MusicDirector : MonoBehaviour
             StopCoroutine(m_Change);
         m_Changing = false;
         m_Pending = null;
-        m_Change = StartCoroutine(Change(null, null, 0f, seconds));
+        m_Change = StartCoroutine(Change(null, null, 0f, seconds, false));
     }
 
-    IEnumerator Change(string id, AudioClip clip, float volume, float seconds)
+    IEnumerator Change(string id, AudioClip clip, float volume, float seconds, bool loop)
     {
         m_Changing = true;
         var fading = new List<AudioSource>();
@@ -134,6 +134,7 @@ public class MusicDirector : MonoBehaviour
         if (clip != null)
         {
             m_Source.clip = clip;
+            m_Source.loop = loop;
             m_Source.volume = volume;
             m_Source.Play();
         }

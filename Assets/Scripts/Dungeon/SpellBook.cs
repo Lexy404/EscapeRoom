@@ -78,6 +78,12 @@ public class SpellBook : MonoBehaviour
     public bool Locked { get; set; }
     /// <summary>How much its cover glimmers while it is locked (0..1).</summary>
     public float LockedGlow { get; set; }
+    /// <summary>It calls from afar until it is opened (e.g. fallen in the dark cave): its cover glimmers and its halo
+    /// breathes, this strongly (0..1).</summary>
+    public float Beckon { get; set; }
+
+    /// <summary>Where the book rises to when it opens (its -Z side faces the reader). Movable before Open().</summary>
+    public Transform HoverPoint => hoverPoint;
     /// <summary>A hand or the wand is on it.</summary>
     public bool IsTouchedNow => IsTouched(Wand.Instance != null ? Wand.Instance.Tip : null);
 
@@ -153,6 +159,12 @@ public class SpellBook : MonoBehaviour
         else
         {
             m_Pointing = 0f;
+        }
+        if (Beckon > 0f)
+        {
+            float breath = 0.75f + 0.25f * Mathf.Sin(Time.time * 1.9f);
+            hintGlow = Mathf.Max(hintGlow, Beckon * 0.55f * breath);
+            m_Halo = Mathf.MoveTowards(m_Halo, Beckon * 0.6f * breath, Time.deltaTime);
         }
         m_Glow = Mathf.MoveTowards(m_Glow, Mathf.Max(hintGlow, m_Pointing), Time.deltaTime * 1.5f);
     }

@@ -852,9 +852,12 @@ public class GameHUD : MonoBehaviour
             m_Hint.color = Color.clear;
             m_MessagePanel.gameObject.SetActive(true);
             // Thoughts differ by colour only: slanted Hebrew reads oddly (and TMP misplaces RTL punctuation in italics).
+            // Lines start on the side the text is read from: by the text itself, since a Hebrew line not yet
+            // translated still shows in Hebrew when another language is chosen.
+            bool rtl = rightToLeft && IsHebrew(message.text);
+            m_MessageText.isRightToLeftText = rtl;
             m_MessageText.text = message.text;
-            // Lines start on the side the language is read from (Hebrew: the right).
-            m_MessageText.alignment = Rtl ? TextAlignmentOptions.TopRight : TextAlignmentOptions.TopLeft;
+            m_MessageText.alignment = rtl ? TextAlignmentOptions.TopRight : TextAlignmentOptions.TopLeft;
             float textHeight = m_MessageText.GetPreferredValues(message.text, messageWidth, 10f).y;
 
             float hintRow = waitForPress ? hintFontSize * 0.14f : 0f;
@@ -942,6 +945,14 @@ public class GameHUD : MonoBehaviour
     // Hebrew reads from the right: the number badges on the right, the text right-aligned beside them. English and
     // Russian the other way round.
     static bool Rtl => Loc.RightToLeft;
+
+    static bool IsHebrew(string text)
+    {
+        foreach (char c in text)
+            if (c >= '\u0590' && c <= '\u05FF')
+                return true;
+        return false;
+    }
     /// <summary>The x of the row's text anchor (its reading start).</summary>
     float TaskTextStart => Rtl ? TaskTextRight : -TaskTextRight;
     float BadgeX => (Rtl ? 1f : -1f) * (tasksWidth * 0.5f - Pad - BadgeSize * 0.5f);

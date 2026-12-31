@@ -9,7 +9,9 @@ using UnityEngine.SceneManagement;
 /// front of the eyes (see-through) and fills while the trigger is held; let go early and nothing happens. Once it is
 /// full the part is done as if the player had solved it, and they stand at the entrance of the next one:
 /// the opening (slideshow and forest) -> the dungeon's first room; room 1 -> room 2 (the wall sinks, Leviosa is known);
-/// room 2 -> before room 3 (Incendio is known, the bridge lies, the door is open); room 3 -> the lock melts.
+/// room 2 -> before room 3 (Incendio is known, the bridge lies, the door is open); room 3 -> the lock melts;
+/// room 3 solved, or the spider cave -> the queen lies dead, Glacius's book still tied on her chest (touch it to learn
+/// the spell), and the cracked wall to room 4 is broken open.
 /// </summary>
 public class RoomSkipper : MonoBehaviour
 {
@@ -46,9 +48,11 @@ public class RoomSkipper : MonoBehaviour
     [Tooltip("Before the north door (dungeon space).")]
     [SerializeField] private Vector3 room3End = new Vector3(0f, 0f, 68.4f);
 
-    [Header("Spider tunnel")]
-    [Tooltip("Just inside the tunnel behind room 3's north door (dungeon space).")]
-    [SerializeField] private Vector3 tunnelStart = new Vector3(0f, 0f, 72.2f);
+    [Header("The spider cave (behind room 3's north door)")]
+    [Tooltip("The cave begins at this z (the cave's space).")]
+    [SerializeField] private float caveZ = 70.4f;
+    [Tooltip("How far in front of the broken wall the player stands.")]
+    [SerializeField] private float caveEndDistance = 3f;
 
     [Header("Look")]
     [SerializeField] private float holdSeconds = 2f;
@@ -71,8 +75,7 @@ public class RoomSkipper : MonoBehaviour
     float m_Held, m_Alpha, m_Flash;
     bool m_Busy, m_NeedRelease;
 
-    /// <summary>The room to play again after the scene is loaded once more (0: none; 4: the spider tunnel, only from
-    /// IntroSequence's dev start). Kept over the reload.</summary>
+    /// <summary>The room to play again after the scene is loaded once more (0: none). Kept over the reload.</summary>
     public static int ReplayRoom;
 
     /// <summary>0 in the opening (pictures, forest), else the room the player is in (1..3).</summary>
@@ -176,10 +179,29 @@ public class RoomSkipper : MonoBehaviour
         {
             MusicDirector.Instance.Stop(); // the skipped room's music fades out with it
             var head = Camera.main != null ? dungeon.InverseTransformPoint(Camera.main.transform.position) : Vector3.zero;
+            var cave = InCave();
+            // Room 3 already solved (standing before its north door, or in the tunnel): the next part is the cave.
+            if (cave == null && head.z >= room3Z && prophecyLock != null && prophecyLock.IsSolved)
+                cave = FindAnyObjectByType<SpiderSwarm>(FindObjectsInactive.Include);
             // Past room 2's door (or already in the hall): the next part is room 3.
             bool inRoom3 = head.z >= room3Z || room2Door != null && room2Door.IsOpen;
             bool room1Done = wall == null || wall.IsOpen || wall.IsOpening;
-            if (inRoom3)
+            if (cave != null)
+            {
+                var wall = cave.GetComponentInChildren<QueenWall>(true);
+                var point = wall != null ? wall.Center + Flat(wall.Normal) * caveEndDistance : Camera.main.transform.position;
+                point.y = cave.transform.position.y;
+                var forward = wall != null ? -Flat(wall.Normal) : dungeon.forward;
+                yield return intro.MovePlayer(point, forward, () =>
+                {
+                    // The cave sleeps (RoomCulling) while the player is in room 3: wake it before it is solved.
+                    for (var t = cave.transform; t != null; t = t.parent)
+                        if (!t.gameObject.activeSelf)
+                            t.gameObject.SetActive(true);
+                    cave.SkipNow();
+                });
+            }
+            else if (inRoom3)
                 yield return intro.MovePlayer(dungeon.TransformPoint(room3End), dungeon.forward, SolveRoom3);
             else if (!room1Done)
                 yield return intro.MovePlayer(room2Start.position, room2Start.forward, SolveRoom1);
@@ -193,6 +215,24 @@ public class RoomSkipper : MonoBehaviour
         }
         yield return new WaitForSeconds(1f);
         m_Busy = false;
+    }
+
+    /// <summary>The cave's swarm if the player is inside the spider cave (past room 3's north door), else null.</summary>
+    SpiderSwarm InCave()
+    {
+        var cam = Camera.main;
+        if (cam == null)
+            return null;
+        var swarm = FindAnyObjectByType<SpiderSwarm>();
+        if (swarm == null || !swarm.isActiveAndEnabled)
+            return null;
+        return swarm.transform.InverseTransformPoint(cam.transform.position).z >= caveZ ? swarm : null;
+    }
+
+    static Vector3 Flat(Vector3 v)
+    {
+        v.y = 0f;
+        return v.sqrMagnitude > 1e-4f ? v.normalized : Vector3.forward;
     }
 
     // ---------------------------------------------------------------- playing a room again (GameMenu)
@@ -231,12 +271,6 @@ public class RoomSkipper : MonoBehaviour
         {
             SolveRoom2();
             point = dungeon.TransformPoint(room3Start);
-            forward = dungeon.forward;
-        }
-        if (ReplayRoom >= 4)
-        {
-            SolveRoom3();
-            point = dungeon.TransformPoint(tunnelStart);
             forward = dungeon.forward;
         }
         if (ReplayRoom >= 2 && GameHUD.Instance != null)

@@ -30,7 +30,7 @@ public class SpiderSpit : MonoBehaviour
         var gob = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         Destroy(gob.GetComponent<Collider>());
         gob.transform.SetParent(go.transform, false);
-        spit.m_GobSize = Mathf.Lerp(0.06f, 0.09f, Mathf.InverseLerp(0.5f, 1f, size));
+        spit.m_GobSize = Mathf.Lerp(0.06f, 0.09f, Mathf.InverseLerp(0.5f, 1f, size)) * Mathf.Max(1f, size * 0.7f);
         gob.transform.localScale = Vector3.one * spit.m_GobSize;
         var r = gob.GetComponent<MeshRenderer>();
         r.sharedMaterial = gobMaterial;
@@ -45,7 +45,7 @@ public class SpiderSpit : MonoBehaviour
         wr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         web.transform.localScale = Vector3.zero;
         spit.m_Web = web.transform;
-        spit.m_WebSize = Mathf.Lerp(0.55f, 0.85f, Mathf.InverseLerp(0.5f, 1f, size));
+        spit.m_WebSize = Mathf.Lerp(0.55f, 0.85f, Mathf.InverseLerp(0.5f, 1f, size)) * Mathf.Max(1f, size * 0.75f); // the queen's: wider
         spit.m_Spin = Random.Range(0f, 360f);
         spit.m_SpinSpeed = Random.Range(60f, 140f) * (Random.value < 0.5f ? -1f : 1f);
 

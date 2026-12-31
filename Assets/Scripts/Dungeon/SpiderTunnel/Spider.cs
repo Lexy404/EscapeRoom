@@ -42,7 +42,7 @@ public class Spider : MonoBehaviour, IIncendioTarget, IIncendioHoming
     Collider m_Collider;
     MaterialPropertyBlock m_Block;
     AudioSource m_Audio;
-    float m_NextChitter;
+    AudioSource m_Steps;
     int m_Health;
     float m_BarFill = 1f, m_BarFlash, m_StaggerUntil;
     MaterialPropertyBlock m_BarBlock;
@@ -72,6 +72,8 @@ public class Spider : MonoBehaviour, IIncendioTarget, IIncendioHoming
         m_Audio.minDistance = 1f;
         m_Audio.maxDistance = 18f;
         m_Audio.playOnAwake = false;
+        // small legs: the recorded steps pitched up, quieter and heard less far
+        m_Steps = swarm.MakeSteps(gameObject, Random.Range(1.3f, 1.6f) / Mathf.Sqrt(Mathf.Max(0.3f, size)), 11f);
         m_Health = Mathf.Max(1, maxHealth);
         m_BarFill = 1f;
         if (healthBar != null)
@@ -86,7 +88,7 @@ public class Spider : MonoBehaviour, IIncendioTarget, IIncendioHoming
         transform.rotation = Quaternion.LookRotation(flat.normalized, Vector3.up);
         transform.localScale = Vector3.one * 0.2f;
         Play("run", 0f);
-        m_Swarm.Sound(m_Audio, SpiderSounds.Chitter(Random.Range(0, 3)), 0.8f);
+        m_Swarm.Sound(m_Audio, m_Swarm.Attack, 0.4f, 1.6f);
         Enter(State.Hatching);
     }
 
@@ -139,7 +141,7 @@ public class Spider : MonoBehaviour, IIncendioTarget, IIncendioHoming
                 {
                     m_Acted = true;
                     m_Swarm.Spit(Mouth, head + Vector3.down * 0.45f, size);
-                    m_Swarm.Sound(m_Audio, SpiderSounds.Spit(Random.Range(0, 3)), 0.9f);
+                    m_Swarm.Sound(m_Audio, m_Swarm.Attack, 0.5f, 1.5f / Mathf.Sqrt(Mathf.Max(0.3f, size)));
                 }
                 if (m_StateTime > 0.95f)
                     Enter(State.Hunting);
@@ -187,8 +189,9 @@ public class Spider : MonoBehaviour, IIncendioTarget, IIncendioHoming
                 break;
 
             case State.Dying:
+                // the acid rim and the eyes go out; its colours stay (a scorch from a hit heals back)
                 m_Burn = Mathf.Min(1f, m_Burn + dt / 1.4f);
-                Tint(Color.Lerp(new Color(1.15f, 1.1f, 1.05f), new Color(0.13f, 0.09f, 0.07f), m_Burn), 1f - m_Burn);
+                Tint(new Color(1.15f, 1.1f, 1.05f), 1f - m_Burn);
                 if (m_StateTime > 1.4f)
                 {
                     animator.enabled = false; // curled up, it stays like that
@@ -208,11 +211,7 @@ public class Spider : MonoBehaviour, IIncendioTarget, IIncendioHoming
         Move(want, face, dt);
         if (!staggered)
             Animate(want.magnitude, dist);
-        if (Time.time > m_NextChitter && Alive && m_State != State.Waiting)
-        {
-            m_NextChitter = Time.time + Random.Range(2.5f, 6f);
-            m_Swarm.Sound(m_Audio, SpiderSounds.Chitter(Random.Range(0, 3)), 0.55f);
-        }
+        SpiderSwarm.Steps(m_Steps, Alive && !staggered ? m_Velocity.magnitude / runSpeed * 0.32f : 0f, dt);
     }
 
     float Reach => size * 0.55f + 0.45f;
@@ -234,6 +233,7 @@ public class Spider : MonoBehaviour, IIncendioTarget, IIncendioHoming
             m_NextBite = Time.time + Random.Range(2f, 3f);
             Play("attack2", 0.08f);
             Enter(State.Biting);
+            m_Swarm.Sound(m_Audio, m_Swarm.Attack, 0.55f, 1.45f / Mathf.Sqrt(Mathf.Max(0.3f, size)));
             return Vector3.zero;
         }
         if (dist > spitRange.x && dist < spitRange.y && Time.time > m_NextSpit && m_Swarm.MaySpit(Mouth, head))
@@ -412,12 +412,13 @@ public class Spider : MonoBehaviour, IIncendioTarget, IIncendioHoming
         if (healthBar != null)
             healthBar.gameObject.SetActive(false);
         Enter(State.Dying);
+        SpiderSwarm.Steps(m_Steps, 0f, 1f);
         animator.speed = 1f;
         Play("die", 0.05f);
         if (m_Collider != null)
             m_Collider.enabled = false;
         IncendioHoming.All.Remove(this);
-        m_Swarm.Sound(m_Audio, SpiderSounds.Death(Random.Range(0, 3)), 1f);
+        m_Swarm.Sound(m_Audio, m_Swarm.Screech, 0.8f, 1.6f / Mathf.Sqrt(Mathf.Max(0.3f, size)));
         m_Swarm.Killed(this, point);
     }
 
@@ -437,7 +438,7 @@ public class Spider : MonoBehaviour, IIncendioTarget, IIncendioHoming
         m_Burn = 0.35f;
         Tint(Color.Lerp(new Color(1.15f, 1.1f, 1.05f), new Color(0.13f, 0.09f, 0.07f), m_Burn), 1f);
         m_NextSpit = Mathf.Max(m_NextSpit, Time.time + 1.5f);
-        m_Swarm.Sound(m_Audio, SpiderSounds.Death(Random.Range(0, 3)), 0.55f);
+        m_Swarm.Sound(m_Audio, m_Swarm.AttackLoud, 0.5f, 1.5f / Mathf.Sqrt(Mathf.Max(0.3f, size)));
         m_Swarm.Scorched(this);
     }
 

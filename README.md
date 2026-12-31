@@ -88,8 +88,16 @@ for now (`SnakeRoom.asmdef` needs the define `SNAKE_ROOM_ON`) until it is joined
 - Spider model with its animations (`Assets/Art/Dungeon/Spider/`): found online, author unknown.
 - Cocoons with a body (`Assets/Art/Dungeon/Models/CocoonCorpse/`): generated with Meshy AI, CC BY 4.0.
 - Egg burst (`Assets/Audio/Dungeon/SpiderTunnel/SFX_EggBurst.wav`): cut and mixed from two Pixabay sound effects.
-- Everything else in the tunnel (rock, webs, eggs, stalactites, fungi, glow and the spider sounds) is made by its
-  builder and scripts; the textures are painted by the scripts in `tools/spider/`.
+- Spider sounds (`Assets/Audio/Dungeon/SpiderTunnel/`), all from Pixabay, cut: *Giant spider walking* by
+  **dragon-studio** (`SFX_SpiderWalk.wav`); *Spider attack 1* and *Spider attack 8* by **yodguard**
+  (`SFX_SpiderAttack_1.wav`, `SFX_SpiderAttack_2.wav`, `SFX_SpiderScreech.wav`); the web hit (`SFX_WebHit.wav`)
+  is the slime pop of the egg burst.
+- The queen's appearance (`SFX_QueenAppear.wav`): a downloaded sound effect, author unknown.
+- Cave music (`Assets/Audio/Music/Music_Cave_*.mp3`), all from Pixabay: *Dungeon air* and *Lightning tiger god
+  loop* by **freesound_community** (the cave's air, the queen's fight); *Mystical dark soundscape* by
+  **universfield** (entering the cave).
+- Everything else in the tunnel (rock, webs, eggs, stalactites, fungi, glow, the queen's chitter before a charge)
+  is made by its builder and scripts; the textures are painted by the scripts in `tools/spider/`.
 
 ### Room 3 (the hall of spirits)
 

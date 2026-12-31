@@ -43,6 +43,10 @@ public class Levitatable : MonoBehaviour
     public bool KeepLevel => keepLevel;
     public bool Flat => flat;
     public bool IsCarried { get; private set; }
+    /// <summary>When it was last thrown (Leviosa's throw: grip held + the trigger twice).</summary>
+    public float ThrownAt { get; private set; } = -10f;
+    /// <summary>Still in flight from a throw (or just landed).</summary>
+    public bool Thrown => Time.time - ThrownAt < 2f;
     /// <summary>Puzzles can switch this off, e.g. once a block lies where it belongs.</summary>
     public bool CanLift { get; set; } = true;
     /// <summary>Wanted glow, set by the spell: 0 none, ~0.4 aimed at, 1 carried.</summary>
@@ -146,6 +150,24 @@ public class Levitatable : MonoBehaviour
             else
                 ReturnHome();
         }
+    }
+
+    /// <summary>Let go with a speed of its own: a throw.</summary>
+    internal void Throw(Vector3 velocity)
+    {
+        if (IsCarried)
+            SetCarried(false, null);
+        m_Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        m_Body.linearVelocity = velocity;
+        m_Body.angularVelocity = Random.insideUnitSphere * 6f;
+        ThrownAt = Time.time;
+    }
+
+    /// <summary>Where it is now becomes its home (it came down from somewhere: a rock fallen from the ceiling).</summary>
+    public void SetHome()
+    {
+        m_HomePosition = transform.localPosition;
+        m_HomeRotation = transform.localRotation;
     }
 
     /// <summary>Back to where it stood at the start.</summary>
