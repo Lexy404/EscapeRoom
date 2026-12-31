@@ -10,8 +10,8 @@ using UnityEngine.SceneManagement;
 /// full the part is done as if the player had solved it, and they stand at the entrance of the next one:
 /// the opening (slideshow and forest) -> the dungeon's first room; room 1 -> room 2 (the wall sinks, Leviosa is known);
 /// room 2 -> before room 3 (Incendio is known, the bridge lies, the door is open); room 3 -> the lock melts;
-/// room 3 solved, or the spider cave -> the queen lies dead, Glacius's book still tied on her chest (touch it to learn
-/// the spell), and the cracked wall to room 4 is broken open.
+/// room 3 solved, or the spider cave -> the queen lies dead, Glacius is known (her book gone from her chest), and the
+/// player stands right before the cracked wall to room 4, broken open.
 /// </summary>
 public class RoomSkipper : MonoBehaviour
 {
@@ -51,8 +51,8 @@ public class RoomSkipper : MonoBehaviour
     [Header("The spider cave (behind room 3's north door)")]
     [Tooltip("The cave begins at this z (the cave's space).")]
     [SerializeField] private float caveZ = 70.4f;
-    [Tooltip("How far in front of the broken wall the player stands.")]
-    [SerializeField] private float caveEndDistance = 3f;
+    [Tooltip("How far in front of the broken wall to room 4 the player stands after the cave is skipped.")]
+    [SerializeField] private float passageDistance = 1.3f;
 
     [Header("Look")]
     [SerializeField] private float holdSeconds = 2f;
@@ -189,9 +189,11 @@ public class RoomSkipper : MonoBehaviour
             if (cave != null)
             {
                 var wall = cave.GetComponentInChildren<QueenWall>(true);
-                var point = wall != null ? wall.Center + Flat(wall.Normal) * caveEndDistance : Camera.main.transform.position;
-                point.y = cave.transform.position.y;
+                var queen = cave.Queen;
+                // right before the broken wall to room 4, facing it
+                var point = wall != null ? wall.Center + Flat(wall.Normal) * passageDistance : Camera.main.transform.position;
                 var forward = wall != null ? -Flat(wall.Normal) : dungeon.forward;
+                point.y = cave.transform.position.y;
                 yield return intro.MovePlayer(point, forward, () =>
                 {
                     // The cave sleeps (RoomCulling) while the player is in room 3: wake it before it is solved.
@@ -199,6 +201,8 @@ public class RoomSkipper : MonoBehaviour
                         if (!t.gameObject.activeSelf)
                             t.gameObject.SetActive(true);
                     cave.SkipNow();
+                    if (queen != null)
+                        queen.TakeBookNow(); // Glacius known, the book gone from her chest
                 });
             }
             else if (inRoom3)

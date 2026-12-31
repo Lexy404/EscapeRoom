@@ -93,6 +93,7 @@ for now (`SnakeRoom.asmdef` needs the define `SNAKE_ROOM_ON`) until it is joined
   (`SFX_SpiderAttack_1.wav`, `SFX_SpiderAttack_2.wav`, `SFX_SpiderScreech.wav`); the web hit (`SFX_WebHit.wav`)
   is the slime pop of the egg burst.
 - The queen's appearance (`SFX_QueenAppear.wav`): a downloaded sound effect, author unknown.
+- Glacius's cast (`Assets/Audio/Dungeon/SFX_GlaciusCast.wav`): *Ice spell impact* by **dragon-studio**, Pixabay, cut.
 - Cave music (`Assets/Audio/Music/Music_Cave_*.mp3`), all from Pixabay: *Dungeon air* and *Lightning tiger god
   loop* by **freesound_community** (the cave's air, the queen's fight); *Mystical dark soundscape* by
   **universfield** (entering the cave).

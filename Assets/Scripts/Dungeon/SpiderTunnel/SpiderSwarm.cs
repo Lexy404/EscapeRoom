@@ -83,6 +83,11 @@ public class SpiderSwarm : MonoBehaviour
 
     public Vector3 Head { get; private set; }
 
+    public SpiderQueen Queen => queen;
+
+    /// <summary>Where the queen lives (and lies dead after a skip), in the world.</summary>
+    public Vector3 QueenHome => transform.TransformPoint(queenHome);
+
     /// <summary>The queen fight is on: the health bar stays up and does not heal; a death there is ours.</summary>
     public bool BossFight { get; set; }
 

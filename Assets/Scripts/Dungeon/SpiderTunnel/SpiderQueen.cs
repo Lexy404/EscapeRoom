@@ -762,7 +762,7 @@ public class SpiderQueen : MonoBehaviour, IIncendioTarget, IIncendioHoming
         // the cracked wall still stands: thrown rocks can break it now (QueenWall hints at it if the player is stuck)
         if (wall != null && !wall.Broken)
             wall.OpenForRocks();
-        StartCoroutine(BookWaits());
+        m_BookRoutine = StartCoroutine(BookWaits());
         var h = PlayerHealth.Instance;
         if (h != null)
         {
@@ -777,6 +777,9 @@ public class SpiderQueen : MonoBehaviour, IIncendioTarget, IIncendioHoming
     LineRenderer[] m_Ties;
     Bounds m_PicBounds;
     bool m_BookWaits;
+    Coroutine m_BookRoutine;
+    Light m_BookLight;
+    ParticleSystem m_BookMotes;
     float m_Pointing;
     PlayerHands m_Hands;
 
@@ -1009,6 +1012,8 @@ public class SpiderQueen : MonoBehaviour, IIncendioTarget, IIncendioHoming
             yield break;
         UpdatePicBounds();
         var light = Beacon(m_PicBounds.center, book, out var motes);
+        m_BookLight = light;
+        m_BookMotes = motes;
         m_BookWaits = true;
         // she may still be settling (dying after a stun or a charge takes longer): where the book is, every frame
         while (true)
@@ -1195,6 +1200,33 @@ public class SpiderQueen : MonoBehaviour, IIncendioTarget, IIncendioHoming
     }
 
     /// <summary>
+    /// Skipping past her book (RoomSkipper, once she is dead): Glacius is known, the book is gone from her chest (the
+    /// strands with it) and its glow is out.
+    /// </summary>
+    public void TakeBookNow()
+    {
+        if (m_BookRoutine != null)
+        {
+            StopCoroutine(m_BookRoutine);
+            m_BookRoutine = null;
+        }
+        m_BookWaits = false;
+        if (m_BookLight != null)
+            Destroy(m_BookLight.gameObject);
+        if (m_BookMotes != null)
+            Destroy(m_BookMotes.gameObject);
+        if (bookOnBack != null)
+            bookOnBack.gameObject.SetActive(false); // the strands hang on it
+        if (realBook != null)
+        {
+            var book = realBook.GetComponentInChildren<SpellBook>(true);
+            if (book != null)
+                book.LearnNow();
+            realBook.SetActive(false);
+        }
+    }
+
+    /// <summary>
     /// Skipping the cave (RoomSkipper): she is already dead, lying on her back at home, the book still tied to her chest
     /// and waiting to be touched, as after the fight.
     /// </summary>
@@ -1235,7 +1267,7 @@ public class SpiderQueen : MonoBehaviour, IIncendioTarget, IIncendioHoming
         animator.enabled = false;
         m_State = State.Dead;
         // the book waits on her chest as after a real fight: the player opens it (and learns Glacius) by touching it
-        StartCoroutine(BookWaits());
+        m_BookRoutine = StartCoroutine(BookWaits());
     }
 
     public void ResetFight()

@@ -2986,6 +2986,9 @@ public static class SpiderTunnelBuilder
         gso.FindProperty("jetColor").colorValue = new Color(0.72f, 0.92f, 1f);
         gso.FindProperty("jetMaterial").objectReferenceValue = ice;
         gso.FindProperty("flashIntensity").floatValue = 0.35f;
+        // an ice spell recording (dragon-studio, Pixabay), cut to its icy hiss, the hit and the crackle
+        gso.FindProperty("castSound").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Dungeon/SFX_GlaciusCast.wav");
         gso.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(glacius);
         log.AppendLine("glacius spell at " + glacius.transform.GetSiblingIndex());

@@ -14,7 +14,7 @@ public interface IGlaciusTarget
 /// </summary>
 public class GlaciusSpell : ElementalJetSpell
 {
-    [Tooltip("The cast's sound (a recording). Empty = Aguamenti's water sound until one is chosen.")]
+    [Tooltip("The cast's sound (a recording: SFX_GlaciusCast). Empty = Aguamenti's water sound.")]
     [SerializeField] private AudioClip castSound;
     [SerializeField] private Color frostColor = new Color(0.78f, 0.93f, 1f);
     [Tooltip("How long the rime stays where the jet landed (s).")]

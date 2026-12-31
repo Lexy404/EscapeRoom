@@ -46,14 +46,9 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Abyss: 0
     - _BumpScale: 0
     - _DstBlend: 10
     - _DungeonSpace: 0
-    - _Dust: 0
-    - _DustAbove: -100
-    - _DustFilm: 0
-    - _DustFlat: 0
     - _EmissionStrength: 0
     - _Gloss: 0
     - _GlossMask: 0
@@ -65,7 +60,6 @@ Material:
     - _SelfLightTex: 1
     - _SrcBlend: 5
     - _TileSize: 1.6
-    - _Triplanar: 0
     - _UseMeshUV: 1
     - _WearDark: 0.7
     - _WearStrength: 0
@@ -74,9 +68,7 @@ Material:
     m_Colors:
     - _BaseColor: {r: 0.92, g: 0.91, b: 0.86, a: 0.72}
     - _DirtColor: {r: 0.29999998, g: 0.23999995, b: 0.16999996, a: 1}
-    - _DustColor: {r: 0.5, g: 0.4699999, b: 0.41999996, a: 1}
     - _MossDark: {r: 0.059999965, g: 0.09999997, b: 0.03, a: 1}
-    - _MossGlow: {r: 0, g: 0, b: 0, a: 0}
     - _MossLight: {r: 0.29999998, g: 0.41999996, b: 0.13999996, a: 1}
     - _SelfLight: {r: 0.05, g: 0.05, b: 0.048, a: 1}
     - _WearColor: {r: 0.35999998, g: 0.25999996, b: 0.16999996, a: 1}
