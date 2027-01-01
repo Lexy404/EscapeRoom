@@ -143,8 +143,6 @@ public static partial class SpiderTunnelBuilder
             r.transform.localPosition = new Vector3(dir * LeafW * 0.5f, 0.12f, 0f);
             // the cobra's neck and head grow out of the big snake's coil, where the frieze's worn head was
             var suffix = dir > 0f ? "_L" : "_R";
-            // the cobra's files are not in the public repository (its author is unknown): without them the leaf goes without it
-            if (!System.IO.File.Exists(GateTexDir + "/GateCobra.bytes")) return hinge;
             var cobra = Part("Cobra", hinge, SaveMesh(BuildCobra(dir < 0f)), CobraMaterial(suffix), false);
             cobra.transform.localPosition = r.transform.localPosition;
             var cb = cobra.AddComponent<BoxCollider>();

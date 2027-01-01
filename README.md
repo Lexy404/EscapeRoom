@@ -99,8 +99,8 @@ for now (`SnakeRoom.asmdef` needs the define `SNAKE_ROOM_ON`) until it is joined
   **universfield** (entering the cave).
 - The reliefs on the gate to room 4 (`Assets/Art/Dungeon/Textures/Room4Gate/T_GateRelief_*`): made from a photo of the
   Gigantomachy frieze of the Pergamon Altar, found online, photographer unknown.
-- The cobras on the gate come from a model whose author and license are unknown to us, so their files are not in the
-  repository: in a fresh clone the gate has no cobras.
+- The cobras on the gate (`GateCobra.bytes`, `T_GateCobra_*`, `SpiderTunnel_GateCobra_*`): reworked from a model found
+  online, author unknown.
 - Everything else in the tunnel (rock, webs, eggs, stalactites, fungi, glow, the queen's chitter before a charge)
   is made by its builder and scripts; the textures are painted by scripts, some of them in `tools/spider/`.
 
