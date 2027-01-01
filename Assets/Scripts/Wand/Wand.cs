@@ -81,9 +81,6 @@ public class Wand : MonoBehaviour
         m_OpenClip = SpellSounds.MenuOpen();
         m_SelectClip = SpellSounds.Select();
         m_DeniedClip = SpellSounds.Denied();
-        var controller = hands != null ? hands.RightController : null;
-        if (controller != null)
-            m_Haptics = controller.GetComponentInParent<HapticImpulsePlayer>();
         m_SpellMenu = new SpellMenu(this, menuFont, menuFontMaterial, menuPanelMaterial, menuHint);
     }
 
@@ -343,10 +340,14 @@ public class Wand : MonoBehaviour
         m_Audio.PlayOneShot(clip, volume);
     }
 
-    public void Haptic(float amplitude, float duration)
+    /// <summary>Vibrates the right controller (the wand's hand). Returns whether the controller took it.</summary>
+    public bool Haptic(float amplitude, float duration)
     {
-        if (m_Haptics != null)
-            m_Haptics.SendHapticImpulse(amplitude, duration);
+        // Looked for when needed, switched-off objects included: the rig keeps a sleeping controller's object off,
+        // so a game started while the controllers sleep would otherwise never vibrate.
+        if (m_Haptics == null && hands != null && hands.RightController != null)
+            m_Haptics = hands.RightController.GetComponentInParent<HapticImpulsePlayer>(true);
+        return m_Haptics != null && m_Haptics.SendHapticImpulse(amplitude, duration);
     }
 
     /// <summary>A burst of sparks from the tip.</summary>

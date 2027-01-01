@@ -112,9 +112,10 @@ public static partial class SpiderTunnelBuilder
         // the passage behind the cracked wall (shut by the queen's wall until she rams it open)
         if (s_BreachOn)
         {
+            float lair = d;
             d = SMin(d, BreachDist(q), 0.6f);
             // and on past it: the hall with room 4's doors
-            d = SMin(d, GateField(q), 0.5f);
+            d = SMin(d, GateField(q, lair), 0.5f);
         }
         // rock pillars in the lair to hide behind
         foreach (var pl in s_Pillars)
@@ -1419,6 +1420,10 @@ public static partial class SpiderTunnelBuilder
                 // the tip stays above the head where one walks
                 len = Mathf.Min(len, q.y - 2.25f);
                 if (len < 0.07f)
+                    continue;
+                // none under the arch the queen's wall leaves when it breaks: that way has only just opened
+                var gq = GateUV(q);
+                if (gq.x > -2f && gq.x < 5f && Mathf.Abs(gq.y) < 3.3f && q.y < 4.6f)
                     continue;
                 // short ones take the low version of the model
                 int pick = len < 0.8f ? model + StalModelCount : model;
@@ -2803,6 +2808,30 @@ public static partial class SpiderTunnelBuilder
                 }
             }
 
+        // inside the chunks, half way through: a dark sheet, so no light from the hall shows through the seams between
+        // them (off once broken). It follows their faces: the lair's wall curves away at the sides
+        var bm = new Mesh { name = "SpiderTunnel_WallBacking" };
+        const int bn = 20;
+        var bv = new List<Vector3>(); var bu = new List<Vector2>(); var bt = new List<int>();
+        for (int i = 0; i <= bn; i++)
+            for (int j = 0; j <= bn; j++)
+            {
+                var uv = new Vector2(Mathf.Lerp(-SlabW * 0.5f + 0.06f, SlabW * 0.5f - 0.06f, i / (float)bn), Mathf.Lerp(0f, SlabH - 0.06f, j / (float)bn));
+                // as deep as the deepest of the face round here: nowhere does it come out through a chunk
+                float deep = float.MaxValue;
+                for (int a = -2; a <= 2; a++)
+                    for (int c = -2; c <= 2; c++)
+                        deep = Mathf.Min(deep, Vector3.Dot(F(new Vector2(Mathf.Clamp(uv.x + a * 0.2f, -SlabW * 0.5f, SlabW * 0.5f), Mathf.Clamp(uv.y + c * 0.2f, 0.05f, SlabH))) - foot, n));
+                bv.Add(inv * (foot + side * uv.x + Vector3.up * uv.y + n * (deep - 0.45f) - center));
+                bu.Add(uv);
+                if (i == bn || j == bn) continue;
+                int q = i * (bn + 1) + j;
+                bt.AddRange(new[] { q, q + bn + 1, q + bn + 2, q, q + bn + 2, q + 1, q, q + bn + 2, q + bn + 1, q, q + 1, q + bn + 2 });
+            }
+        bm.SetVertices(bv); bm.SetUVs(0, bu); bm.SetTriangles(bt, 0);
+        bm.RecalculateNormals(); bm.RecalculateBounds();
+        var backing = Part("Backing", wallGo.transform, SaveMesh(bm), AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/M_GateSeamBlack.mat"), true);
+
         var wall = wallGo.AddComponent<QueenWall>();
         var so = new SerializedObject(wall);
         var pc = so.FindProperty("chunks");
@@ -2815,12 +2844,155 @@ public static partial class SpiderTunnelBuilder
         pst.arraySize = stages.Count;
         for (int k = 0; k < stages.Count; k++) pst.GetArrayElementAtIndex(k).intValue = stages[k];
         var pg = so.FindProperty("goneWhenBroken");
-        pg.arraySize = 1;
+        pg.arraySize = 2;
         pg.GetArrayElementAtIndex(0).objectReferenceValue = crackedWall;
+        pg.GetArrayElementAtIndex(1).objectReferenceValue = backing;
         so.FindProperty("size").vector2Value = new Vector2(SlabW, SlabH);
         so.ApplyModifiedPropertiesWithoutUndo();
         s_BreachOn = was;
+        LayRubble(wall, chunks);
+        LayDebris(wall, chunks, rockMat);
         return wall;
+    }
+
+    /// <summary>Smaller pieces that fly back into the lair when the wall breaks and lie in heaps to both sides of the
+    /// opening, its middle left clear. Hidden in the slab until then.</summary>
+    static void LayDebris(QueenWall wall, List<Transform> chunks, Material rockMat)
+    {
+        var rng = new System.Random(203);
+        System.Func<float, float, float> Rr = (a, b) => a + (float)rng.NextDouble() * (b - a);
+        var wt = wall.transform;
+        var toWall = Quaternion.Inverse(wt.localRotation);
+        var pieces = new List<Transform>(); var rest = new List<Vector3>(); var rots = new List<Quaternion>();
+        var b = new MeshBuilder();
+        // two heaps, by the jambs (along the passage, across it, radius, height); the lair's wall runs out slantwise on
+        // the left, so the way in comes from the right of that heap
+        var heaps = new[] { new Vector4(-2.3f, -1.1f, 1.45f, 0.85f), new Vector4(-0.7f, 3.5f, 1.6f, 1f) };
+        const int Each = 20;
+        for (int k = 0; k < Each * 2; k++)
+        {
+            var hp = heaps[k % 2];
+            int n = k / 2;
+            // the big ones at the bottom and the middle, smaller ones over them and rolled out to the edge
+            float r = n < 6 ? Rr(0.4f, 0.62f) : n < 13 ? Rr(0.22f, 0.4f) : Rr(0.1f, 0.22f);
+            float dist = n < 6 ? Rr(0f, 0.55f) : n < 13 ? Rr(0.1f, 0.85f) : Rr(0.7f, 1.25f);
+            float ang = Rr(0f, Mathf.PI * 2f);
+            var at = GatePoint(hp.x + Mathf.Cos(ang) * dist * hp.z, hp.y + Mathf.Sin(ang) * dist * hp.z, 0f);
+            // not buried in the wall: out to its face
+            for (int step = 0; step < 30 && Field(at + Vector3.up * 0.5f) > -0.05f; step++)
+                at += s_BreachN * 0.1f + GateSide * (k % 2 == 0 ? 0.06f : 0f);
+            // and off the way in
+            var auv = GateUV(at);
+            if (k % 2 == 0 && auv.y + r * 1.4f > -0.75f - 0.5f * auv.x)
+                at = GatePoint(auv.x, -0.75f - 0.5f * auv.x - r * 1.4f, 0f);
+            float lift = Mathf.Max(0f, 1f - dist) * hp.w * (n < 6 ? 0.35f : 0.8f);
+            int id = pieces.Count;
+            b = new MeshBuilder();
+            Vector3 bc, bs; Quaternion br;
+            AddBrokenBlock(b, Vector3.zero, r, rng, out bc, out bs, out br);
+            var mesh = b.ToMesh("SpiderTunnel_WallDebris_" + id);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            var g = Part("Debris_" + id, wt, SaveMesh(mesh), rockMat, false);
+            g.transform.localPosition = new Vector3(Rr(-1.6f, 1.6f), Rr(-1.4f, 1.2f), -0.5f);
+            g.transform.localRotation = Quaternion.Euler(0f, Rr(0f, 360f), 0f);
+            var mc = g.AddComponent<MeshCollider>();
+            mc.sharedMesh = g.GetComponent<MeshFilter>().sharedMesh;
+            mc.convex = true;
+            g.SetActive(false);
+            at.y = March(at + Vector3.up * 0.5f, Vector3.down, 4f).y - 0.05f + lift;
+            pieces.Add(g.transform);
+            rest.Add(toWall * (at - wt.localPosition));
+            rots.Add(toWall * Quaternion.Euler(0f, Rr(0f, 360f), 0f));
+        }
+        var so = new SerializedObject(wall);
+        var pd = so.FindProperty("debris"); var pp = so.FindProperty("debrisPositions"); var pr = so.FindProperty("debrisRotations");
+        pd.arraySize = pp.arraySize = pr.arraySize = pieces.Count;
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            pd.GetArrayElementAtIndex(i).objectReferenceValue = pieces[i];
+            pp.GetArrayElementAtIndex(i).vector3Value = rest[i];
+            pr.GetArrayElementAtIndex(i).quaternionValue = rots[i];
+        }
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static Quaternion AnyTurn(System.Random rng)
+    {
+        return Quaternion.Euler((float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f);
+    }
+
+    /// <summary>Where the slab's chunks end up once it is broken: on the hall's floor to both sides, towards the columns;
+    /// never on the way to the doors nor where the leaves swing (QueenWall flies them there).</summary>
+    static void LayRubble(QueenWall wall, List<Transform> chunks)
+    {
+        var rng = new System.Random(77);
+        System.Func<float, float, float> Rr = (a, b) => a + (float)rng.NextDouble() * (b - a);
+        var spots = new List<Vector3>();
+        var rest = new List<Vector3>();
+        var rots = new List<Quaternion>();
+        var wt = wall.transform;
+        var hinge = GateDist + GateDoorBack;
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            // lying down: of a few ways to turn it, the one it lies flattest in; a little sunk in the ground
+            var verts = chunks[i].GetComponent<MeshFilter>().sharedMesh.vertices;
+            var rot = Quaternion.identity;
+            float low = float.MinValue, best = float.MaxValue;
+            for (int k = 0; k < 40; k++)
+            {
+                var q = AnyTurn(rng);
+                float lo = float.MaxValue, hi = float.MinValue;
+                foreach (var p in verts)
+                {
+                    float y = (q * p).y;
+                    lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y);
+                }
+                if (hi - lo >= best) continue;
+                best = hi - lo; low = lo; rot = q;
+            }
+            // each to the side it is on already
+            float sd = Vector3.Dot(chunks[i].localPosition, Quaternion.Inverse(wt.localRotation) * GateSide) < 0f ? -1f : 1f;
+            var at = Vector3.zero;
+            float gap = 1.5f;
+            bool found = false;
+            for (int tries = 0; tries < 20000 && !found; tries++)
+            {
+                if (tries % 2000 == 1999) gap -= 0.14f;
+                float u = Rr(3.5f, 9.5f), v = Rr(3.1f, 10.5f);
+                at = GatePoint(u, sd * v, 0f);
+                rot = Quaternion.Euler(0f, Rr(0f, 360f), 0f) * rot; // turned about the upright it lies as flat
+                // the whole of it (some are long) off the way and out of the leaves' swing
+                bool inWay = false;
+                foreach (var p in verts)
+                {
+                    var g = GateUV(at + rot * p);
+                    float across = g.y * sd;
+                    inWay |= across < 2.6f || across < GateHalf + 0.5f && new Vector2(across - GateHalf, g.x - hinge).magnitude < LeafW + ReliefDepth + 0.5f;
+                }
+                if (inWay) continue;
+                found = Field(at + Vector3.up * 0.7f) < -0.6f;
+                foreach (var c in s_ColumnFeet)
+                    found &= new Vector2(at.x - c.x, at.z - c.z).magnitude > c.w + 0.5f;
+                foreach (var s in spots)
+                    found &= new Vector2(at.x - s.x, at.z - s.z).magnitude > gap;
+            }
+            if (!found) throw new System.Exception("no place for a chunk of the queen's wall: " + chunks[i].name);
+            spots.Add(at);
+            at.y = March(at + Vector3.up * 0.7f, Vector3.down, 4f).y - low - 0.14f;
+            rots.Add(Quaternion.Inverse(wt.localRotation) * rot);
+            at = Quaternion.Inverse(wt.localRotation) * (at - wt.localPosition);
+            rest.Add(at);
+        }
+        var so = new SerializedObject(wall);
+        var pp = so.FindProperty("restPositions");
+        var pr = so.FindProperty("restRotations");
+        pp.arraySize = pr.arraySize = chunks.Count;
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            pp.GetArrayElementAtIndex(i).vector3Value = rest[i];
+            pr.GetArrayElementAtIndex(i).quaternionValue = rots[i];
+        }
+        so.ApplyModifiedPropertiesWithoutUndo();
     }
 
     /// <summary>Loose rocks on the nest's floor, to lift with Leviosa and fling at the queen's head: lumpy and each

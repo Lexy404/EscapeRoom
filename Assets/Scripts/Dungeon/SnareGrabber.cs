@@ -185,7 +185,7 @@ public class SnareGrabber : MonoBehaviour
             m_Hands = FindAnyObjectByType<PlayerHands>();
             m_Sequence = FindAnyObjectByType<IntroSequence>();
             if (m_Hands != null && m_Hands.LeftController != null)
-                m_Haptics = m_Hands.LeftController.GetComponentInParent<HapticImpulsePlayer>();
+                m_Haptics = m_Hands.LeftController.GetComponentInParent<HapticImpulsePlayer>(true);
         }
         return head != null && m_Hands != null && m_Hands.LeftController != null;
     }

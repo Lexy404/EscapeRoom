@@ -35,7 +35,7 @@ public class LeviosaSpell : Spell
     [Header("Throwing")]
     [SerializeField] private float throwSpeed = 13f;
     [Tooltip("The hum while the grip is held with something on the wand (0..1).")]
-    [SerializeField] private float readyHum = 0.22f;
+    [SerializeField] private float readyHum = 0.6f;
     [Tooltip("A throw target this close (degrees) to the wand's line is hit straight on.")]
     [SerializeField] private float throwAssist = 12f;
 
@@ -176,7 +176,8 @@ public class LeviosaSpell : Spell
             m_Hum.Stop();
         Wand.SetCarrying(false);
         Wand.PlaySound(m_ReleaseClip, 0.6f);
-        Wand.Haptic(0.2f, 0.06f);
+        Wand.Haptic(0.2f, 0.06f); // (this also cuts the hum short)
+        m_GripWas = false;
     }
 
     void Update()
@@ -192,8 +193,11 @@ public class LeviosaSpell : Spell
             bool grip = Wand.GripHeld;
             if (grip && (!m_GripWas || Time.time >= m_NextHum))
             {
-                Wand.Haptic(readyHum, 0.14f);
-                m_NextHum = Time.time + 0.1f;
+                // each impulse outlasts the gap to the next one: an even hum even when frames drop; a knock as it starts
+                bool sent = Wand.Haptic(m_GripWas ? readyHum : 1f, 0.35f);
+                m_NextHum = Time.time + (m_GripWas ? 0.2f : 0.12f);
+                if (!m_GripWas)
+                    Debug.Log("[Leviosa] ready to throw, vibration sent: " + sent);
             }
             m_GripWas = grip;
             if (!Wand.MenuOpen)

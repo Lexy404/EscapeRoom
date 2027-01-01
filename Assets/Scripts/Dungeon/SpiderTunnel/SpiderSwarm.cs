@@ -543,9 +543,10 @@ public class SpiderSwarm : MonoBehaviour
 
     /// <summary>
     /// Skipping the cave (RoomSkipper): the spiders are gone, their eggs lie burst, the queen lies dead with her book
-    /// learned, and the cracked wall is broken open.
+    /// waiting on her chest. The cracked wall still stands, as after a fight in which she never rammed it (thrown rocks
+    /// break it), or is broken open already (breakWall).
     /// </summary>
-    public void SkipNow()
+    public void SkipNow(bool breakWall)
     {
         m_Fainting = false;
         m_NestCleared = true;
@@ -568,8 +569,10 @@ public class SpiderSwarm : MonoBehaviour
         var wall = GetComponentInChildren<QueenWall>(true);
         if (wall == null)
             wall = FindAnyObjectByType<QueenWall>(FindObjectsInactive.Include);
-        if (wall != null)
+        if (wall != null && breakWall)
             wall.BreakNow();
+        else if (wall != null)
+            wall.OpenForRocks();
         var h = PlayerHealth.Instance;
         if (h != null)
         {

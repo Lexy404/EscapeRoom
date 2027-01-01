@@ -10,8 +10,9 @@ using UnityEngine.SceneManagement;
 /// full the part is done as if the player had solved it, and they stand at the entrance of the next one:
 /// the opening (slideshow and forest) -> the dungeon's first room; room 1 -> room 2 (the wall sinks, Leviosa is known);
 /// room 2 -> before room 3 (Incendio is known, the bridge lies, the door is open); room 3 -> the lock melts;
-/// room 3 solved, or the spider cave -> the queen lies dead, Glacius is known (her book gone from her chest), and the
-/// player stands right before the cracked wall to room 4, broken open.
+/// room 3 solved, or the spider cave -> the queen lies dead, Glacius's book still on her chest (touch it to learn the
+/// spell), and the cracked wall to room 4 still stands (rocks thrown at it break it). That is the last skip: once she
+/// is dead, holding the trigger does nothing.
 /// </summary>
 public class RoomSkipper : MonoBehaviour
 {
@@ -51,7 +52,9 @@ public class RoomSkipper : MonoBehaviour
     [Header("The spider cave (behind room 3's north door)")]
     [Tooltip("The cave begins at this z (the cave's space).")]
     [SerializeField] private float caveZ = 70.4f;
-    [Tooltip("How far in front of the broken wall to room 4 the player stands after the cave is skipped.")]
+    [Tooltip("How far from the dead queen the player stands after the cave is skipped.")]
+    [SerializeField] private float queenDistance = 4f;
+    [Tooltip("Testing (devStartAtGate): how far in front of the broken wall to room 4 the player stands.")]
     [SerializeField] private float passageDistance = 1.3f;
 
     [Header("Testing")]
@@ -78,6 +81,7 @@ public class RoomSkipper : MonoBehaviour
     TextMeshPro m_Label;
     float m_Held, m_Alpha, m_Flash;
     bool m_Busy, m_NeedRelease, m_AtGate;
+    SpiderSwarm m_Swarm;
 
     /// <summary>The room to play again after the scene is loaded once more (0: none). Kept over the reload.</summary>
     public static int ReplayRoom;
@@ -108,7 +112,7 @@ public class RoomSkipper : MonoBehaviour
     }
 
     /// <summary>Skips part after part, as if the trigger were held each time, until the player stands before the broken
-    /// wall to room 4 (the cave's skip).</summary>
+    /// wall to room 4, Glacius known.</summary>
     IEnumerator SkipToGate()
     {
         for (int i = 0; i < 8 && !m_AtGate; i++)
@@ -116,7 +120,7 @@ public class RoomSkipper : MonoBehaviour
             while (m_Busy || !CanSkip())
                 yield return null;
             yield return new WaitForSeconds(0.5f);
-            yield return Skip();
+            yield return Skip(true);
         }
     }
 
@@ -152,7 +156,7 @@ public class RoomSkipper : MonoBehaviour
             m_NeedRelease = true;
         else if (!pressed)
             m_NeedRelease = false;
-        bool held = pressed && !m_NeedRelease && !m_Busy && CanSkip();
+        bool held = pressed && !m_NeedRelease && !m_Busy && CanSkip() && !QueenDead();
         if (held)
             m_Held += dt;
         else if (m_Flash <= 0f)
@@ -187,9 +191,18 @@ public class RoomSkipper : MonoBehaviour
 
     bool CanSkip() => intro != null && (intro.InIntro || intro.CanMovePlayer);
 
+    /// <summary>The queen is dead (killed or skipped): nothing is left to skip.</summary>
+    bool QueenDead()
+    {
+        if (m_Swarm == null)
+            m_Swarm = FindAnyObjectByType<SpiderSwarm>(FindObjectsInactive.Include);
+        return m_Swarm != null && m_Swarm.Queen != null && !m_Swarm.Queen.Alive;
+    }
+
     // ---------------------------------------------------------------- the skip
 
-    IEnumerator Skip()
+    /// <summary>toGate (testing): the cave's skip also takes the book and breaks the wall, and ends before it.</summary>
+    IEnumerator Skip(bool toGate = false)
     {
         m_Busy = true;
         m_Held = 0f;
@@ -213,9 +226,17 @@ public class RoomSkipper : MonoBehaviour
             {
                 var wall = cave.GetComponentInChildren<QueenWall>(true);
                 var queen = cave.Queen;
-                // right before the broken wall to room 4, facing it
+                // testing: right before the broken wall to room 4, facing it
                 var point = wall != null ? wall.Center + Flat(wall.Normal) * passageDistance : Camera.main.transform.position;
                 var forward = wall != null ? -Flat(wall.Normal) : dungeon.forward;
+                if (!toGate && queen != null)
+                {
+                    // on the cave's side of the queen, facing her: the cracked wall is behind her
+                    var home = cave.QueenHome;
+                    if (wall != null)
+                        forward = Flat(wall.Center - home);
+                    point = home - forward * queenDistance;
+                }
                 point.y = cave.transform.position.y;
                 yield return intro.MovePlayer(point, forward, () =>
                 {
@@ -223,8 +244,8 @@ public class RoomSkipper : MonoBehaviour
                     for (var t = cave.transform; t != null; t = t.parent)
                         if (!t.gameObject.activeSelf)
                             t.gameObject.SetActive(true);
-                    cave.SkipNow();
-                    if (queen != null)
+                    cave.SkipNow(toGate);
+                    if (toGate && queen != null)
                         queen.TakeBookNow(); // Glacius known, the book gone from her chest
                 });
                 m_AtGate = true;

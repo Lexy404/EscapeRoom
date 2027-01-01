@@ -16,6 +16,7 @@ public static partial class SpiderTunnelBuilder
     const float HallHalf = 11.5f, HallRy = 14f, HallYc = 5f, GateMouth = 2.05f;
     // the door's root stands this far behind the gate wall: its leaves' faces are 0.15 m in front of the wall
     const float GateDoorBack = 0.35f;
+    const float MouthHalf = 2.05f, MouthTop = 3.4f, LairWall = 1.6f; // the opening behind the slab; the rock round it
     const float GateCove = 14.2f, GateCoveR = 4f; // the gate's wall starts to curve over into the vault at this height
     const float GatePassage = 6.5f; // how deep the dark passage behind the doors goes (room 4 is not joined yet)
     const float PortalFront = -(GateDoorBack + 0.8f); // the portal's face, in the door's space
@@ -59,7 +60,7 @@ public static partial class SpiderTunnelBuilder
 
     /// <summary>The passage and hall (negative = air): from the slab's width it flares into a tall vault; the gate wall
     /// ends it, with a niche the shape of the doors.</summary>
-    static float GateField(Vector3 q)
+    static float GateField(Vector3 q, float lair)
     {
         var uv = GateUV(q);
         float u = uv.x, v = uv.y;
@@ -80,6 +81,10 @@ public static partial class SpiderTunnelBuilder
         hall = Mathf.Max(hall, -0.6f - u);
         float opening = Mathf.Max(Mathf.Abs(v) - (GateHalf + 0.05f), q.y - (DoorH + 0.05f));
         float niche = Mathf.Max(opening, Mathf.Max(GateDist - 0.3f - u, u - (GateDist + GatePassage))); // the dark way on behind the doors
+        // between the lair and the hall the rock stays thick, but for the opening the queen's slab covers: without this the
+        // hall flares through the lair's wall beside the slab (lair = the distance to the lair without the passage)
+        float mouth = new Vector2(Mathf.Max(Mathf.Abs(v) - MouthHalf + 1.1f, 0f), Mathf.Max(q.y - MouthTop + 1.1f, 0f)).magnitude - 1.1f; // rounded on top
+        hall = Mathf.Max(hall, Mathf.Min(LairWall - lair, mouth));
         return Mathf.Min(hall, niche);
     }
 
@@ -798,8 +803,8 @@ public static partial class SpiderTunnelBuilder
         };
         // a way to the doors is left free: it wanders a little (not symmetric) and opens out to the doors' width
         float ph1 = Rr(0f, 6.28f), ph2 = Rr(0f, 6.28f);
-        System.Func<float, float> pathMid = u => 0.9f * Mathf.Sin(u * 0.42f + ph1) + 0.35f * Mathf.Sin(u * 1.1f + ph2);
-        System.Func<float, float> pathHalf = u => Mathf.Lerp(1.5f, GateHalf - 0.5f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(GateDist - 6f, GateDist - 1f, u)))
+        System.Func<float, float> pathMid = u => 0.45f * Mathf.Sin(u * 0.42f + ph1) + 0.2f * Mathf.Sin(u * 1.1f + ph2);
+        System.Func<float, float> pathHalf = u => Mathf.Lerp(2.2f, GateHalf - 0.5f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(GateDist - 6f, GateDist - 1f, u)))
             + 0.3f * Mathf.Sin(u * 0.9f + ph2);
         System.Func<Vector3, float, bool> offPath = (p, margin) =>
         {
@@ -840,6 +845,48 @@ public static partial class SpiderTunnelBuilder
                 var q = p + Quaternion.Euler(0f, Rr(0f, 360f), 0f) * Vector3.forward * (r + Rr(0.1f, 0.8f));
                 if (clear(q) && offPath(q, 0f))
                     stone(q, Rr(0.05f, 0.16f));
+            }
+        }
+        // heaps between the arch and the doors' swing, on both sides: round the first columns' feet and along the rock
+        // (on the right the rock itself fills most of that strip)
+        // each: along, across, radius, height
+        var heapAt = new[] {
+            new Vector4(3.3f, -3.0f, 1.2f, 0.8f), new Vector4(3.2f, -6.6f, 1.3f, 1f), new Vector4(5.1f, -8.9f, 1.7f, 1.1f),
+            new Vector4(4.6f, 2.7f, 1f, 0.6f), new Vector4(5.0f, 4.6f, 1f, 0.6f), new Vector4(5.6f, 8.6f, 1.6f, 1.1f), new Vector4(6.4f, 9.9f, 1.4f, 1f) };
+        for (int heap = 0; heap < heapAt.Length * 24; heap++)
+        {
+            var hp = heapAt[heap % heapAt.Length];
+            int n = heap / heapAt.Length;
+            float r = n < 7 ? Rr(0.42f, 0.8f) : n < 15 ? Rr(0.22f, 0.42f) : Rr(0.1f, 0.22f);
+            float dist = n < 7 ? Rr(0f, 0.6f) : n < 15 ? Rr(0.1f, 0.9f) : Rr(0.7f, 1.35f);
+            float ang = Rr(0f, Mathf.PI * 2f);
+            float u = hp.x + Mathf.Cos(ang) * dist * hp.z, v = hp.y + Mathf.Sin(ang) * dist * hp.z, av = Mathf.Abs(v);
+            // off the way, out of the leaves' swing, not through a column
+            if (av - r * 1.3f < 1.7f) continue;
+            if (av < GateHalf + 0.7f + r && new Vector2(av - GateHalf, u - GateDist - GateDoorBack).magnitude < LeafW + 0.65f + r * 1.4f) continue;
+            var p = GatePoint(u, v, 0f);
+            if (Field(p + Vector3.up * 0.5f) > 0.25f) continue; // half in the rock is well, all of it is waste
+            bool foot = false;
+            foreach (var c in s_ColumnFeet)
+                foot |= new Vector2(p.x - c.x, p.z - c.z).magnitude < c.w * 0.6f + r * 0.6f;
+            if (foot) continue;
+            p.y = Mathf.Max(0f, 1f - dist) * hp.w * (n < 7 ? 0.35f : 0.8f);
+            Vector3 bc, bs; Quaternion br;
+            AddBrokenBlock(b, p, r, rng, out bc, out bs, out br);
+            if (r >= 0.35f)
+            {
+                var cg = new GameObject("Heap_" + heap);
+                cg.transform.SetParent(colRoot, false);
+                cg.transform.localPosition = bc;
+                cg.transform.localRotation = br;
+                cg.AddComponent<BoxCollider>().size = bs * 1.8f;
+            }
+            made++;
+            for (int k = rng.Next(2, 5); k > 0; k--)
+            {
+                var q = new Vector3(p.x, 0f, p.z) + Quaternion.Euler(0f, Rr(0f, 360f), 0f) * Vector3.forward * (r + Rr(0.1f, 0.6f));
+                if (clear(q) && Mathf.Abs(GateUV(q).y) > 2.3f)
+                    stone(q, Rr(0.06f, 0.17f));
             }
         }
         // and loose stones between them

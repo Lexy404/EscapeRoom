@@ -34,6 +34,18 @@ class CaveRockCheck : IPreprocessBuildWithReport
                 EditorUtility.SetDirty(m);
                 AssetDatabase.SaveAssetIfDirty(m);
             }
+            if (!Saved(path))
+            {
+                // SetFloat has been seen to do nothing right after a rebuild: write the saved value itself
+                var so = new SerializedObject(m);
+                var floats = so.FindProperty("m_SavedProperties.m_Floats");
+                for (int i = 0; i < floats.arraySize; i++)
+                    if (floats.GetArrayElementAtIndex(i).FindPropertyRelative("first").stringValue == "_Triplanar")
+                        floats.GetArrayElementAtIndex(i).FindPropertyRelative("second").floatValue = 1f;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(m);
+                AssetDatabase.SaveAssetIfDirty(m);
+            }
             ok &= Saved(path) && m.GetFloat("_Triplanar") > 0.5f;
         }
         return ok;

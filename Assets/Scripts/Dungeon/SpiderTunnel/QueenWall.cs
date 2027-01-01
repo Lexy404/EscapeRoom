@@ -16,6 +16,13 @@ public class QueenWall : MonoBehaviour
     [SerializeField] private int[] crackStage;
     [Tooltip("What goes when it breaks: the old crack, its light shafts.")]
     [SerializeField] private GameObject[] goneWhenBroken;
+    [Tooltip("Where each chunk lies once the wall is broken (this object's space): to the sides of the hall, off the way to the doors.")]
+    [SerializeField] private Vector3[] restPositions;
+    [SerializeField] private Quaternion[] restRotations;
+    [Tooltip("Smaller pieces, hidden until it breaks: they fly back into the lair, to both sides of the opening.")]
+    [SerializeField] private Transform[] debris;
+    [SerializeField] private Vector3[] debrisPositions;
+    [SerializeField] private Quaternion[] debrisRotations;
     [SerializeField] private Vector2 size = new Vector2(4.6f, 3.8f);
     [SerializeField] private int hitsToBreak = 3;
     [SerializeField] private Color dustColor = new Color(0.55f, 0.5f, 0.44f, 0.6f);
@@ -173,18 +180,50 @@ public class QueenWall : MonoBehaviour
             foreach (var g in goneWhenBroken)
                 if (g != null)
                     g.SetActive(false);
-        foreach (var c in chunks)
+        for (int i = 0; i < chunks.Length; i++)
+            if (chunks[i] != null && i < restPositions.Length)
+                StartCoroutine(FlyOut(chunks[i], restPositions[i], restRotations[i]));
+        for (int i = 0; i < debris.Length; i++)
         {
-            if (c == null)
-                continue;
-            var body = c.gameObject.AddComponent<Rigidbody>();
-            body.mass = 80f;
-            body.linearVelocity = -Normal * Random.Range(1.5f, 4.5f) + Vector3.up * Random.Range(0f, 1.5f) + Random.insideUnitSphere * 0.8f;
-            body.angularVelocity = Random.insideUnitSphere * 3f;
-            Destroy(body, 6f); // they lie still as rubble afterwards
+            debris[i].gameObject.SetActive(true);
+            StartCoroutine(FlyOut(debris[i], debrisPositions[i], debrisRotations[i]));
         }
         Dust(220);
         BrokeOpen?.Invoke(this);
+    }
+
+    /// <summary>
+    /// A chunk is blown into the hall and comes down on its place at the side, tumbling, with a thud and dust. Flown by
+    /// hand, not by physics: loose chunks piled up in the opening and under the doors' leaves.
+    /// </summary>
+    System.Collections.IEnumerator FlyOut(Transform chunk, Vector3 to, Quaternion rest)
+    {
+        var col = chunk.GetComponent<Collider>();
+        if (col != null)
+            col.enabled = false; // it must not push the player or the queen on its way
+        var from = chunk.localPosition;
+        var fromRot = chunk.localRotation;
+        float time = 0.75f + 0.07f * Vector3.Distance(from, to) + Random.Range(0f, 0.2f);
+        float arc = Random.Range(0.5f, 1.3f);
+        var axis = Random.onUnitSphere;
+        float spin = Random.Range(200f, 420f) * (Random.value < 0.5f ? -1f : 1f);
+        for (float t = 0f; t < time; t += Time.deltaTime)
+        {
+            float k = t / time;
+            // through the opening first, then out to the side; down as a falling thing
+            float side = k * k * k;
+            var p = new Vector3(Mathf.Lerp(from.x, to.x, side), Mathf.Lerp(from.y, to.y, k * k) + arc * 4f * k * (1f - k), Mathf.Lerp(from.z, to.z, k));
+            chunk.localPosition = p;
+            chunk.localRotation = Quaternion.AngleAxis(spin * (1f - k), axis) * Quaternion.Slerp(fromRot, rest, k);
+            yield return null;
+        }
+        chunk.localPosition = to;
+        chunk.localRotation = rest;
+        if (col != null)
+            col.enabled = true;
+        Dust(14, chunk.position, Vector3.up, new Vector3(1.2f, 0.3f, 0f), transform.right);
+        if (slams != null && slams.Length > 0 && Random.value < 0.5f)
+            AudioSource.PlayClipAtPoint(slams[Random.Range(0, slams.Length)], chunk.position, 0.7f);
     }
 
     /// <summary>Skipping the cave: broken open already, its chunks lying as rubble on the far side, no dust.</summary>
@@ -201,29 +240,17 @@ public class QueenWall : MonoBehaviour
             foreach (var g in goneWhenBroken)
                 if (g != null)
                     g.SetActive(false);
-        foreach (var c in chunks)
+        for (int i = 0; i < chunks.Length; i++)
+            if (chunks[i] != null && i < restPositions.Length)
+            {
+                chunks[i].localPosition = restPositions[i];
+                chunks[i].localRotation = restRotations[i];
+            }
+        for (int i = 0; i < debris.Length; i++)
         {
-            if (c == null)
-                continue;
-            // tumbled out and settled: pushed through, spread across the passage, lying flat on the floor (not standing
-            // up in the way: the doors beyond must show)
-            // to either side of the way through, the middle stays clear (the doors beyond must show)
-            float across = Vector3.Dot(c.transform.position - transform.position, transform.right);
-            float sideSign = across < 0f ? -1f : 1f;
-            var p = transform.position - Normal * Random.Range(1.4f, 4.6f) + transform.right * sideSign * Random.Range(1.3f, 2.9f);
-            var flat = Quaternion.LookRotation(Vector3.up, -Normal) * Quaternion.Euler(Random.Range(-12f, 12f), Random.Range(-12f, 12f), Random.Range(0f, 360f));
-            c.transform.rotation = flat;
-            // onto the floor, not onto the chunks laid before (they would stack into a pillar)
-            p.y = transform.position.y - size.y * 0.5f + 0.12f;
-            float best = float.MaxValue;
-            foreach (var hit in Physics.RaycastAll(c.transform.position.y > p.y ? new Vector3(p.x, transform.position.y + 0.5f, p.z) : p + Vector3.up * 0.5f,
-                         Vector3.down, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore))
-                if (!hit.transform.IsChildOf(transform) && hit.distance < best)
-                {
-                    best = hit.distance;
-                    p.y = hit.point.y + 0.12f;
-                }
-            c.transform.position = p;
+            debris[i].gameObject.SetActive(true);
+            debris[i].localPosition = debrisPositions[i];
+            debris[i].localRotation = debrisRotations[i];
         }
         BrokeOpen?.Invoke(this);
     }
