@@ -103,6 +103,11 @@ half RoomLineLight(float3 positionWS, half3 normalWS, float3 a, float3 b, float 
     return RoomFalloff(dist2, range) * ndl;
 }
 
+// One more line that counts everywhere (RoomLighting.SetExtra): w = range, 0 = off.
+float4 _ExtraLightA;
+float4 _ExtraLightB;
+half4 _ExtraLightColor;
+
 // 0 = in the first room, 1 = in the next one.
 half InNextRoom(float3 positionWS)
 {
@@ -137,8 +142,10 @@ half3 RoomLight(float3 positionWS, half3 normalWS)
 {
     half next = InNextRoom(positionWS);
     half3 color = 0;
+    if (_ExtraLightA.w > 0.0)
+        color = _ExtraLightColor.rgb * RoomLineLight(positionWS, normalWS, _ExtraLightA.xyz, _ExtraLightB.xyz, _ExtraLightA.w);
     if (next > 0.0)
-        color = next * (_NextRoomColor.rgb * RoomLineLight(positionWS, normalWS, _NextRoomA.xyz, _NextRoomB.xyz, _NextRoomA.w)
+        color += next * (_NextRoomColor.rgb * RoomLineLight(positionWS, normalWS, _NextRoomA.xyz, _NextRoomB.xyz, _NextRoomA.w)
             + TorchLight(positionWS, normalWS));
     if (next > 0.0 && _NextGlowLevel > 0.0)
     {

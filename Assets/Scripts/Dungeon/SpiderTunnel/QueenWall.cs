@@ -205,13 +205,25 @@ public class QueenWall : MonoBehaviour
         {
             if (c == null)
                 continue;
-            // tumbled out and settled: pushed through, down to the floor, turned
-            var p = c.transform.position - Normal * Random.Range(1.2f, 3f);
-            if (Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var hit, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore))
-                p.y = hit.point.y + 0.15f;
-            else
-                p.y = transform.position.y - size.y * 0.5f + 0.15f;
-            c.transform.SetPositionAndRotation(p, Random.rotation);
+            // tumbled out and settled: pushed through, spread across the passage, lying flat on the floor (not standing
+            // up in the way: the doors beyond must show)
+            // to either side of the way through, the middle stays clear (the doors beyond must show)
+            float across = Vector3.Dot(c.transform.position - transform.position, transform.right);
+            float sideSign = across < 0f ? -1f : 1f;
+            var p = transform.position - Normal * Random.Range(1.4f, 4.6f) + transform.right * sideSign * Random.Range(1.3f, 2.9f);
+            var flat = Quaternion.LookRotation(Vector3.up, -Normal) * Quaternion.Euler(Random.Range(-12f, 12f), Random.Range(-12f, 12f), Random.Range(0f, 360f));
+            c.transform.rotation = flat;
+            // onto the floor, not onto the chunks laid before (they would stack into a pillar)
+            p.y = transform.position.y - size.y * 0.5f + 0.12f;
+            float best = float.MaxValue;
+            foreach (var hit in Physics.RaycastAll(c.transform.position.y > p.y ? new Vector3(p.x, transform.position.y + 0.5f, p.z) : p + Vector3.up * 0.5f,
+                         Vector3.down, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                if (!hit.transform.IsChildOf(transform) && hit.distance < best)
+                {
+                    best = hit.distance;
+                    p.y = hit.point.y + 0.12f;
+                }
+            c.transform.position = p;
         }
         BrokeOpen?.Invoke(this);
     }

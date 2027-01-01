@@ -9,7 +9,7 @@ using UnityEngine;
 /// without seams. Then webs (corner sheets, torn hanging sheets, threads), cocoons, glowing egg sacs and the web
 /// plug that closes the lair's passage (BurningWeb, burnt by Incendio). Run SpiderTunnelBuilder.Build().
 /// </summary>
-public static class SpiderTunnelBuilder
+public static partial class SpiderTunnelBuilder
 {
     const string MeshDir = "Assets/Art/Dungeon/Meshes/SpiderTunnel";
     const string TexDir = "Assets/Art/Dungeon/Textures";
@@ -111,7 +111,11 @@ public static class SpiderTunnelBuilder
         d = SMin(d, hollow, 1.0f);
         // the passage behind the cracked wall (shut by the queen's wall until she rams it open)
         if (s_BreachOn)
+        {
             d = SMin(d, BreachDist(q), 0.6f);
+            // and on past it: the hall with room 4's doors
+            d = SMin(d, GateField(q), 0.5f);
+        }
         // rock pillars in the lair to hide behind
         foreach (var pl in s_Pillars)
         {
@@ -120,6 +124,8 @@ public static class SpiderTunnelBuilder
         }
         // the rock is rough: big bulges, smaller lumps, grit (none at the mouth, which must stay clear of room 3's door)
         float amp = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(71.2f, 74.5f, q.z));
+        if (s_BreachOn)
+            amp *= GateCalm(q);
         float n = 0.42f * Noise(q * 0.42f) + 0.17f * Noise(q * 1.15f + new Vector3(31f, 7f, 3f)) + 0.055f * Noise(q * 3.1f + new Vector3(5f, 17f, 11f));
         d += amp * n * (q.y < 0.25f ? 0.4f : 1f);
         // the floor: flat enough to walk on
@@ -175,7 +181,7 @@ public static class SpiderTunnelBuilder
     static Mesh[] BuildRock(out int tris)
     {
         var min = new Vector3(-20.2f, -0.7f, 69.88f);
-        var max = new Vector3(15.8f, 15.6f, 132f);
+        var max = new Vector3(15.8f, 20.5f, 143f);
         int nx = Mathf.CeilToInt((max.x - min.x) / Cell) + 1, ny = Mathf.CeilToInt((max.y - min.y) / Cell) + 1, nz = Mathf.CeilToInt((max.z - min.z) / Cell) + 1;
         var f = new float[nx, ny, nz];
         for (int i = 0; i < nx; i++)
@@ -371,6 +377,8 @@ public static class SpiderTunnelBuilder
     /// uv rect in the web atlas.</summary>
     static void Sheet(List<Vector3> v, List<Vector2> uv, List<int> t, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 sag, Rect r, int res = 5)
     {
+        if (s_WebGuard && (InGate(a) || InGate(b) || InGate(c) || InGate(d)))
+            return;
         int start = v.Count;
         for (int y = 0; y <= res; y++)
             for (int x = 0; x <= res; x++)
@@ -413,6 +421,8 @@ public static class SpiderTunnelBuilder
     /// <summary>A sagging silk thread from a to b: two crossed ribbons.</summary>
     static void Thread(List<Vector3> v, List<Vector2> uv, List<int> t, Vector3 a, Vector3 b, float sag, float width)
     {
+        if (s_WebGuard && (InGate(a) || InGate(b)))
+            return;
         const int n = 8;
         var along = (b - a).normalized;
         var side1 = Vector3.Cross(along, Vector3.up).normalized;
@@ -585,6 +595,8 @@ public static class SpiderTunnelBuilder
     /// surface and lifted a few centimetres off it. One-sided, facing the air.</summary>
     static void Carpet(List<Vector3> v, List<Vector2> uv, List<int> t, Vector3 hit, float size, Rect r)
     {
+        if (s_WebGuard && InGate(hit))
+            return;
         var n = -Grad(hit).normalized;
         var t1 = Vector3.Cross(n, Mathf.Abs(n.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
         var t2 = Vector3.Cross(n, t1);
@@ -999,6 +1011,9 @@ public static class SpiderTunnelBuilder
             var hit = c.Key; var n = c.Value;
             if (Field(hit + n * 0.3f) > 0f)
                 continue;
+            // not on the queen's wall: it is rammed away, and whatever grew on it would hang in the air
+            if (BreachDist(hit) < 1f || InGate(hit))
+                continue;
             if (new Vector2(hit.x - entry.x, hit.z - entry.z).magnitude < 1.5f)
                 continue;
             if (new Vector2(hit.x - s_Hollow.x, hit.z - s_Hollow.z).magnitude < 1.5f)
@@ -1021,7 +1036,7 @@ public static class SpiderTunnelBuilder
             {
                 var off = Vector3.Cross(n, Vector3.up).normalized * R(-1.1f, 1.1f) + Vector3.up * R(-0.4f, 1f);
                 var mh = March(hit + n * 0.6f + off, -n, 2f);
-                if (Mathf.Abs(Grad(mh).normalized.y) < 0.8f)
+                if (Mathf.Abs(Grad(mh).normalized.y) < 0.8f && BreachDist(mh) > 1f && !InGate(mh))
                     Carpet(mv, muv, mt, mh, R(0.8f, 1.6f), full);
             }
             srcPos.Add(hit + n * 0.35f + Vector3.up * size);
@@ -1041,7 +1056,12 @@ public static class SpiderTunnelBuilder
 
         // bake their light over the lair
         box = new Bounds(new Vector3(s_Lair.x, 4f, s_Lair.z), new Vector3(2f * s_LairR.x + 4f, 9f, 2f * s_LairR.z + 4f));
-        const int nx = 26, ny = 10, nz = 30;
+        // and the hall behind the queen's wall, for its lanterns
+        foreach (float gu in new[] { 0f, GateDist + 0.5f })
+            foreach (float gv in new[] { -HallHalf - 0.6f, HallHalf + 0.6f })
+                foreach (float gy in new[] { -0.5f, HallYc + HallRy + 0.3f })
+                    box.Encapsulate(GatePoint(gu, gv, gy));
+        int nx = Mathf.CeilToInt(box.size.x / 0.66f), ny = Mathf.CeilToInt(box.size.y / 0.66f), nz = Mathf.CeilToInt(box.size.z / 0.66f);
         var px = new Color[nx * ny * nz];
         for (int z = 0; z < nz; z++)
             for (int y = 0; y < ny; y++)
@@ -1055,6 +1075,7 @@ public static class SpiderTunnelBuilder
                         float w = Mathf.Clamp01(1f - d2 / 36f);
                         light += srcCol[i] * (0.35f * w * w / (1f + d2 * 1.0f));
                     }
+                    light += LanternLight(p);
                     px[x + nx * (y + ny * z)] = new Color(Mathf.Sqrt(Mathf.Min(light.r, 1f)), Mathf.Sqrt(Mathf.Min(light.g, 1f)), Mathf.Sqrt(Mathf.Min(light.b, 1f)), 0f);
                 }
         var path = MeshDir + "/SpiderTunnel_NestGlow.asset";
@@ -1114,6 +1135,9 @@ public static class SpiderTunnelBuilder
             var dir = Quaternion.Euler(0f, angles[i] + R(-8f, 8f), 0f) * Vector3.forward;
             var from = new Vector3(s_Lair.x, 2.4f, s_Lair.z);
             var wall = March(from, dir, 16f);
+            // not through the queen's breach into the hall beyond
+            if (InGate(wall) || new Vector2(wall.x - s_Lair.x, wall.z - s_Lair.z).magnitude > 13f)
+                continue;
             var nrm = -Grad(wall).normalized;
             nrm.y = 0f;
             nrm.Normalize();
@@ -1138,7 +1162,7 @@ public static class SpiderTunnelBuilder
         for (int r = 0; r <= rows; r++)
         {
             float k = r / (float)rows;
-            float prof = Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Clamp(k * 1.02f, 0f, 1f)), 0.75f) * (k < 0.5f ? 0.85f + 0.3f * k : 1f);
+            float prof = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Clamp(k * 1.02f, 0f, 1f))), 0.75f) * (k < 0.5f ? 0.85f + 0.3f * k : 1f);
             for (int c = 0; c <= cols; c++)
             {
                 float a = c / (float)cols * Mathf.PI * 2f;
@@ -1433,6 +1457,14 @@ public static class SpiderTunnelBuilder
                 continue;
             cluster(o, 2.6f, 1f);
         }
+        // the hall past the queen's wall: its vault is high, they grow long
+        for (int i = 0; i < 40; i++)
+        {
+            var o = GatePoint(R(0.8f, GateDist - 1.2f), R(-7f, 7f), 2.2f);
+            if (Field(o) > -0.4f)
+                continue;
+            cluster(o, 2.2f, 0.8f);
+        }
         tris = triCount;
         return made;
     }
@@ -1468,9 +1500,21 @@ public static class SpiderTunnelBuilder
             if (Field(o) > -0.6f) continue;
             var dir = new Vector3(R(-1f, 1f), R(-0.3f, 0.5f), R(-1f, 1f)).normalized;
             var hit = March(o, dir, 16f);
-            if (Mathf.Abs(Grad(hit).normalized.y) > 0.7f)
+            if (Mathf.Abs(Field(hit)) > 0.15f || InGate(hit) || Mathf.Abs(Grad(hit).normalized.y) > 0.7f)
                 continue;
             Carpet(v, uv, t, hit, R(1f, 1.9f), full);
+        }
+        // and the hall past the queen's wall: low on its walls and in the floor's edges
+        for (int i = 0; i < 28; i++)
+        {
+            float u = R(0.5f, GateDist - 0.8f), sd = s_Rnd.NextDouble() < 0.5 ? -1f : 1f;
+            var o = GatePoint(u, sd * R(0f, 4f), R(0.3f, 2.6f));
+            if (Field(o) > -0.4f) continue;
+            var dir = (GateSide * sd + Vector3.up * R(-0.45f, 0.8f) + GateAx * R(-0.3f, 0.3f)).normalized;
+            var hit = March(o, dir, 18f);
+            if (Mathf.Abs(Field(hit)) > 0.15f) continue; // the ray found no wall: never a patch in the air
+            if (GateUV(hit).x > GateDist - 0.9f && Mathf.Abs(GateUV(hit).y) < GateHalf + 1.9f) continue; // not on the portal
+            Carpet(v, uv, t, hit, R(0.6f, 1.2f), full);
         }
         var m = new Mesh { name = "SpiderTunnel_Moss" };
         m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -1872,20 +1916,26 @@ public static class SpiderTunnelBuilder
         Folder(MeshDir); Folder(MatDir);
         var log = new System.Text.StringBuilder();
 
+        // the tunnel's own rock (spider_rock.py): mottled grey-brown with cool and warm zones, stains, pits and cracks,
+        // so no stretch of wall or floor reads as flat grey; damp moss low down
+        var rockTex = Tex("T_SpiderRock.png", false);
         var rockMat = Mat("M_SpiderRock", "Assets/Materials/Dungeon/Room2/M_Room2Rock.mat", m =>
         {
+            m.SetTexture("_BaseMap", rockTex);
+            m.SetTextureScale("_BaseMap", Vector2.one);
             m.SetFloat("_UseMeshUV", 0f);
             m.SetFloat("_DungeonSpace", 1f);
             m.SetFloat("_Triplanar", 1f);
-            m.SetFloat("_TileSize", 1.35f);
+            m.SetFloat("_TileSize", 2.2f);
             m.SetFloat("_GrimeTile", 3.1f);
-            m.SetFloat("_GrimeStrength", 0.85f);
-            m.SetFloat("_MossLevel", 0.08f);
-            m.SetFloat("_Dust", 0.6f);
+            m.SetFloat("_GrimeStrength", 0.95f);
+            m.SetFloat("_MossLevel", 0.14f);
+            m.SetFloat("_MossLow", 0.5f);
+            m.SetFloat("_Dust", 0f); // no dust: it laid a flat grey over every floor and ledge
             m.SetFloat("_Abyss", 6.5f);
             m.SetColor("_BaseColor", new Color(0.9f, 0.87f, 0.82f, 1f));
         });
-        foreach (var texPath in new[] { "Assets/Art/Dungeon/Textures/T_PlainStone.png" })
+        foreach (var texPath in new[] { "Assets/Art/Dungeon/Textures/T_PlainStone.png", "Assets/Art/Dungeon/Textures/T_SpiderRock.png" })
         {
             var ti = (TextureImporter)AssetImporter.GetAtPath(texPath);
             if (ti != null && ti.anisoLevel < 4) { ti.anisoLevel = 4; ti.SaveAndReimport(); }
@@ -2017,12 +2067,14 @@ public static class SpiderTunnelBuilder
 
         // ---- webs
         Mesh threadMesh;
+        s_WebGuard = true; // no web in the lit hall past the queen's wall: the spiders shun the light
         var webs = BuildWebs(out threadMesh);
         var dress = new GameObject("Webs").transform;
         dress.SetParent(root.transform, false);
         Part("Sheets", dress, SaveMesh(webs), webMat, false);
         Part("Threads", dress, SaveMesh(threadMesh), webMat, false);
         var carpets = BuildCarpets();
+        s_WebGuard = false;
         Part("Carpets", dress, SaveMesh(carpets), webMat, false);
         log.AppendLine("carpet tris " + carpets.triangles.Length / 3);
         log.AppendLine("web tris " + webs.triangles.Length / 3 + " thread tris " + threadMesh.triangles.Length / 3);
@@ -2204,10 +2256,10 @@ public static class SpiderTunnelBuilder
         }
         path.Add(new Vector3(-6.5f, 3.8f, 102f)); path.Add(new Vector3(-8.5f, 3.8f, 121f));
         var tunnelLight = root.AddComponent<TunnelLight>();
-        tunnelLight.Setup(path.ToArray(), new Bounds(new Vector3(-2.2f, 7f, 101f), new Vector3(36f, 17f, 62f)), 70.45f);
+        tunnelLight.Setup(path.ToArray(), new Bounds(new Vector3(-2.2f, 9f, 106.5f), new Vector3(36f, 21f, 73f)), 70.45f);
 
-        // ---- the nest is lit from the cracks of its far wall (room 4's warm light behind it): no Lumos in the fight
-        var warm = new Color(1f, 0.62f, 0.32f);
+        // ---- the nest is lit from the cracks of its far wall (the basilisk's green light behind it): no Lumos in the fight
+        var warm = new Color(0.28f, 1f, 0.52f);
         Vector3 crackAt, crackN;
         s_BreachOn = false; // the crack lies on the old wall's face: the slab takes that face
         var crackedWall = BuildLightCrack(root.transform, warm, out crackAt, out crackN);
@@ -2216,8 +2268,16 @@ public static class SpiderTunnelBuilder
         var mouth = new Vector3(L3.p.x, 2f, L3.p.y);
         var into = new Vector3(s_Lair.x - L3.p.x, 0f, s_Lair.z - L3.p.y).normalized;
         tunnelLight.SetLairLight(new Vector3(s_Lair.x, 4.2f, s_Lair.z), crackAt + crackN * 2.5f + Vector3.up * 1.2f,
-            new Color(1f, 0.8f, 0.62f), 4f, 18f, mouth - into * 1.0f, into, 5f);
+            new Color(0.7f, 1f, 0.8f), 4f, 18f, mouth - into * 1.0f, into, 5f);
         // ---- fungi and glowing moss along the lair's sides, their light baked for the lair's light
+        // ---- the way on: the hall behind the queen's wall, its lanterns and room 4's doors (their light goes into the glow)
+        BuildGate(root.transform, log);
+        // its torches light it from the sides: a warm line down the middle gives the stone its shape
+        // the jade light along the doors' foot grazes up the reliefs (and breathes with the seams); the cave turns damp
+        // and dark from just inside the lair, so the doors leap out
+        tunnelLight.SetHallLight(GatePoint(GateDist - 1.2f, -GateHalf + 0.2f, 0.45f), GatePoint(GateDist - 1.2f, GateHalf - 0.2f, 0.45f),
+            JadeUplight, 0.3f, 13f, 20f);
+        tunnelLight.SetMood(GatePoint(0f, 0f, 0f), GateAx, 4f, DampDark, new Color(0.045f, 0.08f, 0.09f));
         Bounds glowBox;
         var nestGlow = BuildSideGlow(root.transform, mossMat, out glowBox);
         tunnelLight.SetNestGlow(nestGlow, glowBox, 2f); // the fungi's light on the walls, twice as strong

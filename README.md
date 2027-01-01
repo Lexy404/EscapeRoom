@@ -97,8 +97,12 @@ for now (`SnakeRoom.asmdef` needs the define `SNAKE_ROOM_ON`) until it is joined
 - Cave music (`Assets/Audio/Music/Music_Cave_*.mp3`), all from Pixabay: *Dungeon air* and *Lightning tiger god
   loop* by **freesound_community** (the cave's air, the queen's fight); *Mystical dark soundscape* by
   **universfield** (entering the cave).
+- The reliefs on the gate to room 4 (`Assets/Art/Dungeon/Textures/Room4Gate/T_GateRelief_*`): made from a photo of the
+  Gigantomachy frieze of the Pergamon Altar, found online, photographer unknown.
+- The cobras on the gate come from a model whose author and license are unknown to us, so their files are not in the
+  repository: in a fresh clone the gate has no cobras.
 - Everything else in the tunnel (rock, webs, eggs, stalactites, fungi, glow, the queen's chitter before a charge)
-  is made by its builder and scripts; the textures are painted by the scripts in `tools/spider/`.
+  is made by its builder and scripts; the textures are painted by scripts, some of them in `tools/spider/`.
 
 ### Room 3 (the hall of spirits)
 

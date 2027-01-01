@@ -25,6 +25,23 @@ public static class RoomLighting
     static readonly int s_TorchSide = Shader.PropertyToID("_NextTorchSide");
     static readonly int s_TorchEnd = Shader.PropertyToID("_NextTorchEnd");
     static readonly int s_TorchColor = Shader.PropertyToID("_NextTorchColor");
+    static readonly int s_ExtraA = Shader.PropertyToID("_ExtraLightA");
+    static readonly int s_ExtraB = Shader.PropertyToID("_ExtraLightB");
+    static readonly int s_ExtraColor = Shader.PropertyToID("_ExtraLightColor");
+
+    /// <summary>One more light line that counts everywhere, on top of the room's and the next room's (a spotlight on
+    /// something special, such as the light grazing up room 4's doors).</summary>
+    public static void SetExtra(Vector3 from, Vector3 to, float range, Color color, float intensity)
+    {
+        Shader.SetGlobalVector(s_ExtraA, new Vector4(from.x, from.y, from.z, intensity > 0f ? range : 0f));
+        Shader.SetGlobalVector(s_ExtraB, to);
+        Shader.SetGlobalVector(s_ExtraColor, (Vector4)(color.linear * intensity));
+    }
+
+    public static void ExtraOff()
+    {
+        Shader.SetGlobalVector(s_ExtraA, Vector4.zero);
+    }
 
     /// <param name="boost">How much brighter this line is than the side passage's.</param>
     public static void Set(Vector3 from, Vector3 to, float range, Color color, float intensity, float boost = 1f)
@@ -83,6 +100,7 @@ public static class RoomLighting
     {
         Off();
         NextOff();
+        ExtraOff();
     }
 
     /// <summary>Puts out the first room's light.</summary>

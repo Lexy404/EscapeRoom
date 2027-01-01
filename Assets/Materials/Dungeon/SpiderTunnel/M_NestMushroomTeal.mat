@@ -65,6 +65,7 @@ Material:
     - _SelfLightTex: 0.8
     - _SrcBlend: 1
     - _TileSize: 1.6
+    - _Triplanar: 0
     - _UseMeshUV: 1
     - _WearDark: 0.7
     - _WearStrength: 0

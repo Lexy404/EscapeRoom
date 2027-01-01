@@ -54,6 +54,10 @@ public class RoomSkipper : MonoBehaviour
     [Tooltip("How far in front of the broken wall to room 4 the player stands after the cave is skipped.")]
     [SerializeField] private float passageDistance = 1.3f;
 
+    [Header("Testing")]
+    [Tooltip("Builds for testing the way to room 4: on start, skip everything up to the broken wall by itself.")]
+    [SerializeField] private bool devStartAtGate;
+
     [Header("Look")]
     [SerializeField] private float holdSeconds = 2f;
     [SerializeField] private float distance = 1.2f;
@@ -73,7 +77,7 @@ public class RoomSkipper : MonoBehaviour
     Material m_BackMaterial, m_FillMaterial;
     TextMeshPro m_Label;
     float m_Held, m_Alpha, m_Flash;
-    bool m_Busy, m_NeedRelease;
+    bool m_Busy, m_NeedRelease, m_AtGate;
 
     /// <summary>The room to play again after the scene is loaded once more (0: none). Kept over the reload.</summary>
     public static int ReplayRoom;
@@ -94,6 +98,25 @@ public class RoomSkipper : MonoBehaviour
             if (room2Start != null && head.z >= dungeon.InverseTransformPoint(room2Start.position).z - 2f)
                 return 2;
             return 1;
+        }
+    }
+
+    void Start()
+    {
+        if (devStartAtGate)
+            StartCoroutine(SkipToGate());
+    }
+
+    /// <summary>Skips part after part, as if the trigger were held each time, until the player stands before the broken
+    /// wall to room 4 (the cave's skip).</summary>
+    IEnumerator SkipToGate()
+    {
+        for (int i = 0; i < 8 && !m_AtGate; i++)
+        {
+            while (m_Busy || !CanSkip())
+                yield return null;
+            yield return new WaitForSeconds(0.5f);
+            yield return Skip();
         }
     }
 
@@ -204,6 +227,7 @@ public class RoomSkipper : MonoBehaviour
                     if (queen != null)
                         queen.TakeBookNow(); // Glacius known, the book gone from her chest
                 });
+                m_AtGate = true;
             }
             else if (inRoom3)
                 yield return intro.MovePlayer(dungeon.TransformPoint(room3End), dungeon.forward, SolveRoom3);

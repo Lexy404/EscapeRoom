@@ -38,7 +38,84 @@ public class TunnelLight : MonoBehaviour
     [SerializeField] private Bounds glowBox;
     [SerializeField] private float glowIntensity = 1f;
 
+    [Header("The hall past the queen's wall (its torches)")]
+    [Tooltip("A line of warm light along the hall (this object's space); within reach of it, it takes the tunnel's light's place.")]
+    [SerializeField] private Vector3 hallA, hallB;
+    [SerializeField] private Color hallColor = new Color(1f, 0.68f, 0.36f);
+    [SerializeField] private float hallIntensity = 2.5f;
+    [SerializeField] private float hallRange = 7f;
+    [SerializeField] private float hallReach = 5f;
+
+    [Header("The mood by room 4's doors")]
+    [Tooltip("From here (this object's space) along the axis the cave turns damp and dark: fog and ambient blend over blend metres up to this point.")]
+    [SerializeField] private Vector3 moodFrom;
+    [SerializeField] private Vector3 moodAxis;
+    [SerializeField] private float moodBlend = 4f;
+    [SerializeField] private Color moodFog = new Color(0.031f, 0.067f, 0.075f);
+    [SerializeField] private Color moodAmbient = new Color(0.05f, 0.09f, 0.1f);
+    [Tooltip("The hall's line light breathes with the doors' seams (GateBreath).")]
+    [SerializeField] private bool hallBreathes = true;
+
     bool m_On;
+    bool m_HasBase;
+    Color m_BaseFog, m_BaseAmbient, m_LastAmbient;
+
+    /// <summary>Where the damp dark begins and which way it deepens (this object's space).</summary>
+    public void SetMood(Vector3 from, Vector3 axis, float blend, Color fog, Color ambient)
+    {
+        moodFrom = from;
+        moodAxis = axis.normalized;
+        moodBlend = blend;
+        moodFog = fog;
+        moodAmbient = ambient;
+    }
+
+    void ApplyMood(Vector3 head)
+    {
+        if (moodAxis == Vector3.zero)
+            return;
+        float t = Mathf.Clamp01(Vector3.Dot(head - moodFrom, moodAxis) / Mathf.Max(moodBlend, 0.01f) + 1f);
+        t = t * t * (3f - 2f * t);
+        if (t <= 0f)
+        {
+            RestoreMood();
+            return;
+        }
+        if (!m_HasBase)
+        {
+            m_BaseFog = RenderSettings.fogColor;
+            m_BaseAmbient = RenderSettings.ambientLight;
+            m_LastAmbient = m_BaseAmbient;
+            m_HasBase = true;
+        }
+        RenderSettings.fogColor = Color.Lerp(m_BaseFog, moodFog, t);
+        var amb = Color.Lerp(m_BaseAmbient, moodAmbient, t);
+        if (Mathf.Abs(amb.r - m_LastAmbient.r) + Mathf.Abs(amb.g - m_LastAmbient.g) + Mathf.Abs(amb.b - m_LastAmbient.b) > 0.002f)
+        {
+            DarkForest.SetAmbient(amb);
+            m_LastAmbient = amb;
+        }
+    }
+
+    void RestoreMood()
+    {
+        if (!m_HasBase)
+            return;
+        RenderSettings.fogColor = m_BaseFog;
+        DarkForest.SetAmbient(m_BaseAmbient);
+        m_HasBase = false;
+    }
+
+    /// <summary>The hall's own line light (this object's space).</summary>
+    public void SetHallLight(Vector3 a, Vector3 b, Color tint, float intensityValue, float rangeValue, float reach)
+    {
+        hallA = a;
+        hallB = b;
+        hallColor = tint;
+        hallIntensity = intensityValue;
+        hallRange = rangeValue;
+        hallReach = reach;
+    }
 
     public void Setup(Vector3[] path, Bounds box, float start)
     {
@@ -83,11 +160,13 @@ public class TunnelLight : MonoBehaviour
             if (m_On)
                 Off();
             m_On = false;
+            RestoreMood();
             return;
         }
         if (!m_On)
             RoomLighting.NextOff(); // no torches or glow of another room
         ApplyAt(head);
+        ApplyMood(head);
         m_On = true;
     }
 
@@ -112,6 +191,11 @@ public class TunnelLight : MonoBehaviour
             if (lair && best >= 2)
                 best -= 2;
             RoomLighting.Set(transform.TransformPoint(pieces[best]), transform.TransformPoint(pieces[best + 1]), range, color, intensity);
+            if (hallA != hallB && DistanceToPiece(head, hallA, hallB) < hallReach)
+                RoomLighting.SetExtra(transform.TransformPoint(hallA), transform.TransformPoint(hallB), hallRange, hallColor,
+                    hallIntensity * (hallBreathes && Application.isPlaying ? GateBreath.Now() : 1f));
+            else
+                RoomLighting.ExtraOff();
             var plane = new Plane(transform.TransformDirection(entranceNormal), transform.TransformPoint(entrancePoint));
             RoomLighting.SetNext(transform.TransformPoint(lairLightA), transform.TransformPoint(lairLightB), lairRange, lairColor, lairIntensity,
                 plane, entranceBlend);
@@ -128,6 +212,7 @@ public class TunnelLight : MonoBehaviour
     {
         RoomLighting.Off();
         RoomLighting.NextOff();
+        RoomLighting.ExtraOff();
     }
 
     void OnDisable()
@@ -135,6 +220,7 @@ public class TunnelLight : MonoBehaviour
         if (m_On)
             Off();
         m_On = false;
+        RestoreMood();
     }
 
     static float DistanceToPiece(Vector3 p, Vector3 a, Vector3 b)
