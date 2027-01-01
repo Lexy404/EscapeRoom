@@ -67,7 +67,7 @@ To connect Claude Code in VS Code to the Unity Editor (MCP for Unity), follow [D
 
 - *Sorcerer's desk* by **mariecoppieters**, CGTrader.
 - Whisper sound (`Assets/Audio/Dungeon/SFX_DoorWhisper.wav`, trimmed) by **u_5hx6qi66bg**, Pixabay.
-- Door opening sound (`SFX_GateSwing.wav`, `SFX_GateSlam.wav`, edited): Pixabay.
+- Door opening sound (`SFX_GateSwing.wav`, `SFX_Gate4Swing.wav`, `SFX_GateSlam.wav`, edited): Pixabay.
 - *First Person hands rigged* by **DavidFischer**, Sketchfab, CC BY 4.0.
 - Music (`Assets/Audio/Music/`), all from Pixabay, some edited: *Total War, epic action cinematic trailer*
   by **audioatlant** (room 3 battle); *Horror ambient* and *Walk to dungeon* by **freesound_community**

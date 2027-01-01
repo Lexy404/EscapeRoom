@@ -31761,7 +31761,7 @@ MonoBehaviour:
   smokeAfterOpen: 2
   smokeFade: 2.5
   blocker: {fileID: 1454237650556761971}
-  swingSound: {fileID: 8300000, guid: 9cb285128427b4935870dc497864867f, type: 3}
+  swingSound: {fileID: 8300000, guid: ebb98561b39514868920c5014a526c22, type: 3}
   slamSound: {fileID: 8300000, guid: 46a0b15548c2b4658ba9240d2834794f, type: 3}
   swingDuck: 0.4
   whisper: {fileID: 0}

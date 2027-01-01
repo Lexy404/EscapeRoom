@@ -166,7 +166,7 @@ public static partial class SpiderTunnelBuilder
         so.FindProperty("openSeconds").floatValue = 18f;
         so.FindProperty("latchJolt").floatValue = 0.8f;
         so.FindProperty("blocker").objectReferenceValue = blocker;
-        so.FindProperty("swingSound").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Dungeon/SFX_GateSwing.wav");
+        so.FindProperty("swingSound").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Dungeon/SFX_Gate4Swing.wav");
         so.FindProperty("slamSound").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Dungeon/SFX_GateSlam.wav");
         so.ApplyModifiedPropertiesWithoutUndo();
         return go.transform;
